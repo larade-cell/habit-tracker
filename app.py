@@ -1,12 +1,13 @@
 from __future__ import annotations
 
+import logging
 import re
 from datetime import date, timedelta
 from pathlib import Path
 from typing import Optional
 
-from fastapi import Depends, FastAPI, HTTPException, Query, Response
-from fastapi.responses import FileResponse
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from sqlalchemy import (
@@ -20,6 +21,7 @@ from sqlalchemy import (
     select,
     text,
 )
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import (
     DeclarativeBase,
     Mapped,
@@ -28,6 +30,8 @@ from sqlalchemy.orm import (
     relationship,
     sessionmaker,
 )
+
+logger = logging.getLogger("habit_tracker")
 
 BASE_DIR = Path(__file__).parent
 DB_PATH = BASE_DIR / "habits.db"
@@ -186,6 +190,24 @@ def _normalize_time(value: Optional[str]) -> Optional[str]:
 app = FastAPI(title="Habit Tracker")
 
 
+@app.exception_handler(IntegrityError)
+def _integrity_error_handler(request: Request, exc: IntegrityError) -> JSONResponse:
+    logger.warning("integrity error on %s %s: %s", request.method, request.url.path, exc.orig)
+    return JSONResponse(status_code=409, content={"detail": "conflict with existing record"})
+
+
+@app.exception_handler(SQLAlchemyError)
+def _db_error_handler(request: Request, exc: SQLAlchemyError) -> JSONResponse:
+    logger.exception("database error on %s %s", request.method, request.url.path)
+    return JSONResponse(status_code=503, content={"detail": "database unavailable"})
+
+
+@app.exception_handler(Exception)
+def _unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
+    logger.exception("unhandled error on %s %s", request.method, request.url.path)
+    return JSONResponse(status_code=500, content={"detail": "internal server error"})
+
+
 @app.get("/api/habits", response_model=list[HabitOut])
 def list_habits(db: Session = Depends(get_db)) -> list[HabitOut]:
     today = date.today()
@@ -265,15 +287,34 @@ def completions_range(
 @app.get("/api/stats", response_model=list[StatsDay])
 def stats(
     days: int = Query(default=30, ge=1, le=365),
+    habit_id: Optional[int] = Query(default=None),
     db: Session = Depends(get_db),
 ) -> list[StatsDay]:
     today = date.today()
     start = today - timedelta(days=days - 1)
+    per_day: dict[date, int] = {start + timedelta(days=i): 0 for i in range(days)}
+
+    if habit_id is not None:
+        habit = db.get(Habit, habit_id)
+        if habit is None:
+            raise HTTPException(status_code=404, detail="habit not found")
+        rows = db.scalars(
+            select(Completion).where(
+                Completion.habit_id == habit_id,
+                Completion.day >= start,
+                Completion.day <= today,
+            )
+        ).all()
+        for c in rows:
+            if c.day in per_day:
+                per_day[c.day] = 1
+        return [
+            StatsDay(day=d, completed=per_day[d], total=1, rate=float(per_day[d]))
+            for d in sorted(per_day)
+        ]
 
     habits = db.scalars(select(Habit)).all()
     total = len(habits)
-
-    per_day: dict[date, int] = {start + timedelta(days=i): 0 for i in range(days)}
     if total > 0:
         rows = db.scalars(
             select(Completion).where(

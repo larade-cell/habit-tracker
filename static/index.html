@@ -50,7 +50,10 @@
     </section>
 
     <section class="card">
-      <h2>Progress &mdash; last 30 days</h2>
+      <div class="progress-header">
+        <h2>Progress &mdash; last 30 days</h2>
+        <select id="progress-habit-select" class="progress-select" aria-label="Habit to show progress for"></select>
+      </div>
       <div class="chart-wrap">
         <canvas id="progress-chart"></canvas>
       </div>

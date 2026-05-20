@@ -17,7 +17,12 @@ const api = {
     fetch(`/api/habits/${id}/toggle?date=${day}`, { method: "POST" }).then(r => r.json()),
   completions: (start, end) =>
     fetch(`/api/completions?start=${start}&end=${end}`).then(r => r.json()),
-  stats: () => fetch("/api/stats?days=30").then(r => r.json()),
+  stats: habitId => {
+    const url = habitId == null
+      ? "/api/stats?days=30"
+      : `/api/stats?days=30&habit_id=${habitId}`;
+    return fetch(url).then(r => r.json());
+  },
 };
 
 // ---------- Date utilities ----------
@@ -99,6 +104,8 @@ const state = {
   })(),
   selectedDay: iso(today()),
   chart: null,
+  // null = all habits, or a habit id
+  progressHabit: null,
 };
 
 // ---------- Renderers ----------
@@ -326,8 +333,32 @@ function renderDayDetail() {
     });
 }
 
+function populateProgressSelect() {
+  const sel = document.getElementById("progress-habit-select");
+  const prev = state.progressHabit;
+  sel.innerHTML = "";
+
+  const all = document.createElement("option");
+  all.value = "";
+  all.textContent = "All habits";
+  sel.appendChild(all);
+
+  state.habits.forEach(h => {
+    const o = document.createElement("option");
+    o.value = String(h.id);
+    o.textContent = h.name;
+    sel.appendChild(o);
+  });
+
+  // Preserve selection if still valid, else reset to "all"
+  const stillExists = prev != null && state.habits.some(h => h.id === prev);
+  state.progressHabit = stillExists ? prev : null;
+  sel.value = state.progressHabit == null ? "" : String(state.progressHabit);
+}
+
 async function renderChart() {
-  const data = await api.stats();
+  const habitId = state.progressHabit;
+  const data = await api.stats(habitId);
   const labels = data.map(d =>
     new Date(d.day).toLocaleDateString(undefined, { month: "short", day: "numeric" }),
   );
@@ -338,6 +369,13 @@ async function renderChart() {
   const gridColor = styles.getPropertyValue("--chart-grid").trim() || "#334155";
   const accentColor = styles.getPropertyValue("--accent").trim() || "#4f46e5";
 
+  const habit = habitId == null ? null : state.habits.find(h => h.id === habitId);
+  const barColor = habit ? habit.color : accentColor;
+  const datasetLabel = habit ? habit.name : "Completion %";
+  const tooltipLabel = habit
+    ? c => (c.parsed.y >= 100 ? "✓ Completed" : "Not completed")
+    : c => `${c.parsed.y}% of habits done`;
+
   const ctx = document.getElementById("progress-chart");
   if (state.chart) state.chart.destroy();
   state.chart = new Chart(ctx, {
@@ -346,9 +384,9 @@ async function renderChart() {
       labels,
       datasets: [
         {
-          label: "Completion %",
+          label: datasetLabel,
           data: rates,
-          backgroundColor: accentColor,
+          backgroundColor: barColor,
           borderRadius: 3,
         },
       ],
@@ -360,7 +398,7 @@ async function renderChart() {
         legend: { display: false },
         tooltip: {
           callbacks: {
-            label: c => `${c.parsed.y}% of habits done`,
+            label: tooltipLabel,
           },
         },
       },
@@ -372,7 +410,11 @@ async function renderChart() {
         y: {
           beginAtZero: true,
           max: 100,
-          ticks: { color: tickColor, callback: v => v + "%" },
+          ticks: {
+            color: tickColor,
+            callback: v => v + "%",
+            stepSize: habit ? 100 : undefined,
+          },
           grid: { color: gridColor },
         },
       },
@@ -401,6 +443,7 @@ async function refreshAll() {
   renderHabitsList();
   renderCalendar();
   renderDayDetail();
+  populateProgressSelect();
   await renderChart();
 }
 
@@ -409,6 +452,11 @@ async function refreshAll() {
 document.getElementById("today-label").textContent = fmtLongDate(today());
 applyTheme(preferredTheme());
 document.getElementById("theme-toggle").addEventListener("click", toggleTheme);
+document.getElementById("progress-habit-select").addEventListener("change", e => {
+  const v = e.target.value;
+  state.progressHabit = v === "" ? null : Number(v);
+  renderChart();
+});
 renderWeekdayRow();
 
 document.getElementById("prev-month").addEventListener("click", async () => {

@@ -394,6 +394,27 @@ button.icon:hover { color: var(--text); }
 
 /* ---------- Chart ---------- */
 
+.progress-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 14px;
+  flex-wrap: wrap;
+}
+.progress-header h2 { margin: 0; }
+
+.progress-select {
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  color: var(--text);
+  padding: 6px 10px;
+  border-radius: 6px;
+  font-size: 13px;
+  cursor: pointer;
+  max-width: 60%;
+}
+
 .chart-wrap {
   position: relative;
   height: 240px;
