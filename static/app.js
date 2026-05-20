@@ -1,29 +1,65 @@
+async function request(url, opts = {}) {
+  const res = await fetch(url, opts);
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error(body.detail || `${opts.method || "GET"} ${url} failed (${res.status})`);
+  }
+  if (res.status === 204) return null;
+  return res.json();
+}
+
 const api = {
-  habits: () => fetch("/api/habits").then(r => r.json()),
+  habits: () => request("/api/habits"),
   createHabit: body =>
-    fetch("/api/habits", {
+    request("/api/habits", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
-    }).then(async r => {
-      if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || "create failed");
-      return r.json();
     }),
-  removeHabit: id =>
-    fetch(`/api/habits/${id}`, { method: "DELETE" }).then(r => {
-      if (!r.ok) throw new Error("delete failed");
-    }),
-  toggle: (id, day) =>
-    fetch(`/api/habits/${id}/toggle?date=${day}`, { method: "POST" }).then(r => r.json()),
-  completions: (start, end) =>
-    fetch(`/api/completions?start=${start}&end=${end}`).then(r => r.json()),
+  removeHabit: id => request(`/api/habits/${id}`, { method: "DELETE" }),
+  toggle: (id, day) => request(`/api/habits/${id}/toggle?date=${day}`, { method: "POST" }),
+  completions: (start, end) => request(`/api/completions?start=${start}&end=${end}`),
   stats: habitId => {
     const url = habitId == null
       ? "/api/stats?days=30"
       : `/api/stats?days=30&habit_id=${habitId}`;
-    return fetch(url).then(r => r.json());
+    return request(url);
   },
 };
+
+// ---------- Toast + loading helpers ----------
+
+function toast(message, kind = "error") {
+  const stack = document.getElementById("toast-stack");
+  if (!stack) return;
+  const el = document.createElement("div");
+  el.className = `toast ${kind === "info" ? "info" : ""}`;
+  el.textContent = message;
+  stack.appendChild(el);
+  setTimeout(() => {
+    el.style.transition = "opacity 0.2s";
+    el.style.opacity = "0";
+    setTimeout(() => el.remove(), 220);
+  }, 3500);
+}
+
+function setCardBusy(cardEl, busy) {
+  if (!cardEl) return;
+  cardEl.classList.toggle("is-loading", busy);
+  let s = cardEl.querySelector(":scope > .card-spinner");
+  if (busy && !s) {
+    s = document.createElement("span");
+    s.className = "card-spinner spinner";
+    cardEl.appendChild(s);
+  } else if (!busy && s) {
+    s.remove();
+  }
+}
+
+function cardOf(id) {
+  const el = document.getElementById(id);
+  return el ? el.closest(".card") : null;
+}
 
 // ---------- Date utilities ----------
 
@@ -163,9 +199,16 @@ function renderHabitsList() {
     del.innerHTML = "&times;";
     del.title = "Delete habit";
     del.addEventListener("click", async () => {
-      if (confirm(`Delete "${h.name}"? All its history will be lost.`)) {
+      if (!confirm(`Delete "${h.name}"? All its history will be lost.`)) return;
+      del.disabled = true;
+      del.innerHTML = '<span class="spinner"></span>';
+      try {
         await api.removeHabit(h.id);
         await refreshAll();
+      } catch (err) {
+        toast(err.message || "Delete failed");
+        del.disabled = false;
+        del.innerHTML = "&times;";
       }
     });
 
@@ -307,9 +350,18 @@ function renderDayDetail() {
               ? "Mark undone"
               : "Mark done";
           check.addEventListener("click", async () => {
-            if (isFuture) return;
-            await api.toggle(h.id, state.selectedDay);
-            await refreshAll();
+            if (isFuture || check.disabled) return;
+            check.disabled = true;
+            const prevHtml = check.innerHTML;
+            check.innerHTML = '<span class="spinner"></span>';
+            try {
+              await api.toggle(h.id, state.selectedDay);
+              await refreshAll();
+            } catch (err) {
+              toast(err.message || "Toggle failed");
+              check.disabled = false;
+              check.innerHTML = prevHtml;
+            }
           });
 
           const name = document.createElement("span");
@@ -358,7 +410,16 @@ function populateProgressSelect() {
 
 async function renderChart() {
   const habitId = state.progressHabit;
-  const data = await api.stats(habitId);
+  const chartCard = cardOf("progress-chart");
+  setCardBusy(chartCard, true);
+  let data;
+  try {
+    data = await api.stats(habitId);
+  } catch (err) {
+    toast(err.message || "Failed to load progress");
+    setCardBusy(chartCard, false);
+    return;
+  }
   const labels = data.map(d =>
     new Date(d.day).toLocaleDateString(undefined, { month: "short", day: "numeric" }),
   );
@@ -420,31 +481,62 @@ async function renderChart() {
       },
     },
   });
+  setCardBusy(chartCard, false);
 }
 
 // ---------- Data loading ----------
 
 async function loadCompletionsForMonth() {
-  const y = state.monthCursor.getFullYear();
-  const m = state.monthCursor.getMonth();
-  const start = iso(new Date(y, m, 1));
-  const end = iso(new Date(y, m + 1, 0));
-  const rows = await api.completions(start, end);
-  state.completionsByDay = new Map();
-  rows.forEach(r => {
-    if (!state.completionsByDay.has(r.day)) state.completionsByDay.set(r.day, new Set());
-    state.completionsByDay.get(r.day).add(r.habit_id);
-  });
+  const calendarCard = cardOf("calendar-grid");
+  setCardBusy(calendarCard, true);
+  try {
+    const y = state.monthCursor.getFullYear();
+    const m = state.monthCursor.getMonth();
+    const start = iso(new Date(y, m, 1));
+    const end = iso(new Date(y, m + 1, 0));
+    const rows = await api.completions(start, end);
+    state.completionsByDay = new Map();
+    rows.forEach(r => {
+      if (!state.completionsByDay.has(r.day)) state.completionsByDay.set(r.day, new Set());
+      state.completionsByDay.get(r.day).add(r.habit_id);
+    });
+  } finally {
+    setCardBusy(calendarCard, false);
+  }
+}
+
+function renderHabitsSkeleton() {
+  const list = document.getElementById("habits-list");
+  const empty = document.getElementById("empty-habits");
+  empty.classList.add("hidden");
+  list.innerHTML = "";
+  for (let i = 0; i < 3; i++) {
+    const li = document.createElement("li");
+    li.className = "skeleton skeleton-row";
+    list.appendChild(li);
+  }
 }
 
 async function refreshAll() {
-  state.habits = await api.habits();
-  await loadCompletionsForMonth();
-  renderHabitsList();
-  renderCalendar();
-  renderDayDetail();
-  populateProgressSelect();
-  await renderChart();
+  const habitsCard = cardOf("habits-list");
+  const chartCard = cardOf("progress-chart");
+  if (state.habits.length === 0) renderHabitsSkeleton();
+  setCardBusy(habitsCard, true);
+  setCardBusy(chartCard, true);
+  try {
+    state.habits = await api.habits();
+    await loadCompletionsForMonth();
+    renderHabitsList();
+    renderCalendar();
+    renderDayDetail();
+    populateProgressSelect();
+    await renderChart();
+  } catch (err) {
+    toast(err.message || "Failed to load data");
+  } finally {
+    setCardBusy(habitsCard, false);
+    setCardBusy(chartCard, false);
+  }
 }
 
 // ---------- Wiring ----------
@@ -459,33 +551,39 @@ document.getElementById("progress-habit-select").addEventListener("change", e =>
 });
 renderWeekdayRow();
 
-document.getElementById("prev-month").addEventListener("click", async () => {
-  state.monthCursor = new Date(
-    state.monthCursor.getFullYear(),
-    state.monthCursor.getMonth() - 1,
-    1,
-  );
-  await loadCompletionsForMonth();
-  renderCalendar();
-});
+async function navMonth(delta, btn) {
+  const prev = btn.disabled;
+  btn.disabled = true;
+  try {
+    state.monthCursor = new Date(
+      state.monthCursor.getFullYear(),
+      state.monthCursor.getMonth() + delta,
+      1,
+    );
+    await loadCompletionsForMonth();
+    renderCalendar();
+  } catch (err) {
+    toast(err.message || "Failed to load month");
+  } finally {
+    btn.disabled = prev;
+  }
+}
 
-document.getElementById("next-month").addEventListener("click", async () => {
-  state.monthCursor = new Date(
-    state.monthCursor.getFullYear(),
-    state.monthCursor.getMonth() + 1,
-    1,
-  );
-  await loadCompletionsForMonth();
-  renderCalendar();
-});
+document.getElementById("prev-month").addEventListener("click", e => navMonth(-1, e.currentTarget));
+document.getElementById("next-month").addEventListener("click", e => navMonth(1, e.currentTarget));
 
 document.getElementById("new-habit-form").addEventListener("submit", async e => {
   e.preventDefault();
+  const form = e.currentTarget;
   const nameEl = document.getElementById("habit-name");
   const timeEl = document.getElementById("habit-time");
   const colorEl = document.getElementById("habit-color");
+  const submitBtn = form.querySelector('button[type="submit"]');
   const name = nameEl.value.trim();
   if (!name) return;
+  const prevLabel = submitBtn.textContent;
+  submitBtn.disabled = true;
+  submitBtn.innerHTML = '<span class="spinner"></span> Adding…';
   try {
     await api.createHabit({
       name,
@@ -496,7 +594,10 @@ document.getElementById("new-habit-form").addEventListener("submit", async e => 
     timeEl.value = "";
     await refreshAll();
   } catch (err) {
-    alert("Could not create habit: " + err.message);
+    toast(err.message || "Could not create habit");
+  } finally {
+    submitBtn.disabled = false;
+    submitBtn.textContent = prevLabel;
   }
 });
 

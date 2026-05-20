@@ -9,6 +9,7 @@ from typing import Optional
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.types import Scope
 from pydantic import BaseModel, Field
 from sqlalchemy import (
     Date,
@@ -338,7 +339,28 @@ def stats(
 
 # ---------- Static frontend ----------
 
-app.mount("/static", StaticFiles(directory=BASE_DIR / "static"), name="static")
+class CachedStaticFiles(StaticFiles):
+    """Serves /static with a Cache-Control header so browsers reuse assets."""
+
+    def __init__(self, *args, cache_control: str, **kwargs) -> None:
+        super().__init__(*args, **kwargs)
+        self._cache_control = cache_control
+
+    async def get_response(self, path: str, scope: Scope):
+        response = await super().get_response(path, scope)
+        if response.status_code < 400:
+            response.headers["Cache-Control"] = self._cache_control
+        return response
+
+
+app.mount(
+    "/static",
+    CachedStaticFiles(
+        directory=BASE_DIR / "static",
+        cache_control="public, max-age=300, must-revalidate",
+    ),
+    name="static",
+)
 
 
 @app.get("/")
