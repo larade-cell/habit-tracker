@@ -5,62 +5,151 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Habit Tracker</title>
   <link rel="stylesheet" href="/static/style.css" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            bg: "var(--bg)",
+            panel: "var(--panel)",
+            "panel-2": "var(--panel-2)",
+            text: "var(--text)",
+            muted: "var(--muted)",
+            accent: "var(--accent)",
+            success: "var(--success)",
+            danger: "var(--danger)",
+            "border-c": "var(--border)",
+          },
+          keyframes: {
+            shimmer: {
+              "0%": { "background-position": "200% 0" },
+              "100%": { "background-position": "-200% 0" },
+            },
+            "toast-in": {
+              from: { opacity: "0", transform: "translateY(6px)" },
+              to: { opacity: "1", transform: "translateY(0)" },
+            },
+          },
+          animation: {
+            shimmer: "shimmer 1.2s linear infinite",
+            "toast-in": "toast-in 0.18s ease-out",
+          },
+        },
+      },
+    };
+  </script>
+  <style type="text/tailwindcss">
+    @layer components {
+      .card { @apply bg-panel border border-border-c rounded-[10px] p-5 min-w-0 max-[480px]:p-3.5; }
+      .card-h2 { @apply m-0 mb-3.5 text-[13px] font-semibold text-muted uppercase tracking-[0.05em]; }
+
+      .btn-primary { @apply px-[18px] py-2.5 bg-accent text-white border-0 rounded-md text-sm font-medium cursor-pointer hover:brightness-110 disabled:opacity-40 disabled:cursor-not-allowed; }
+      .btn-icon { @apply bg-transparent text-muted px-2.5 py-1 text-xl leading-none border-0 rounded-md cursor-pointer hover:text-text disabled:opacity-40 disabled:cursor-not-allowed; }
+
+      .empty { @apply text-muted text-center py-4 px-2 m-0; }
+
+      .habit-row { @apply flex items-center gap-3 px-3 py-2.5 bg-panel-2 rounded-lg border-l-4 min-w-0; }
+      .habit-row .dot { @apply w-2.5 h-2.5 rounded-full shrink-0; }
+      .habit-row .name { @apply flex-1 min-w-0 font-medium whitespace-nowrap overflow-hidden text-ellipsis; }
+
+      .chip { @apply text-xs text-muted bg-panel px-2 py-0.5 rounded-full whitespace-nowrap border border-border-c; }
+
+      .weekday-label { @apply text-center text-[11px] uppercase text-muted tracking-[0.05em]; }
+
+      .day-cell { @apply aspect-square bg-panel-2 border border-transparent rounded-md cursor-pointer p-1.5 flex flex-col items-stretch justify-between text-[13px] text-text text-left min-w-0 overflow-hidden max-[480px]:p-1 max-[480px]:text-xs; }
+      .day-cell.blank { @apply bg-transparent cursor-default pointer-events-none; }
+      .day-cell.future { @apply opacity-[0.45]; }
+      .day-cell.today { @apply border-accent; }
+      .day-cell.selected { @apply outline-2 outline -outline-offset-2; outline-color: var(--text); }
+      .day-cell .num { @apply font-medium text-[13px] max-[480px]:text-[11px]; }
+      .day-dots { @apply flex flex-wrap gap-0.5 mt-1; }
+      .day-dots .d { @apply w-1.5 h-1.5 rounded-full shrink-0 max-[480px]:w-[5px] max-[480px]:h-[5px]; }
+      .day-dots .more { @apply text-[9px] text-muted leading-[6px]; }
+
+      .time-group { @apply flex flex-col gap-1.5; }
+      .group-label { @apply text-[11px] uppercase text-muted tracking-[0.05em]; }
+      .detail-row { @apply flex items-center gap-3 px-3 py-2.5 bg-panel-2 rounded-lg border-l-4 min-w-0; }
+      .detail-row .name { @apply flex-1 min-w-0 whitespace-nowrap overflow-hidden text-ellipsis; }
+
+      .check { @apply w-[30px] h-[30px] rounded-full border-2 border-border-c bg-transparent cursor-pointer grid place-items-center p-0 text-white text-base shrink-0 disabled:opacity-40 disabled:cursor-not-allowed; }
+      .check.done { @apply bg-success border-success; }
+
+      .spinner { @apply inline-block w-3.5 h-3.5 border-2 border-border-c border-t-accent rounded-full animate-spin align-[-2px]; }
+      .spinner.lg { @apply w-[22px] h-[22px] border-[3px]; }
+
+      .card.is-loading { @apply relative; }
+      .card.is-loading::after { content: ""; @apply absolute inset-0 bg-panel opacity-[0.45] rounded-[10px] pointer-events-none; }
+      .card-spinner { @apply absolute top-[18px] right-[18px] z-[1]; }
+
+      .skeleton { @apply rounded-lg animate-shimmer bg-gradient-to-r from-panel-2 via-border-c to-panel-2 bg-[length:200%_100%]; }
+      .skeleton-row { @apply h-11 mb-2 last:mb-0; }
+
+      .toast { @apply bg-panel border border-danger border-l-4 border-l-danger text-text px-3.5 py-2.5 rounded-lg text-[13px] max-w-[320px] shadow-[0_6px_20px_rgba(0,0,0,0.25)] pointer-events-auto animate-toast-in; }
+      .toast.info { @apply border-accent border-l-accent; }
+    }
+  </style>
   <script defer src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
   <script defer src="/static/app.js"></script>
 </head>
-<body>
-  <header class="topbar">
-    <h1>Habit Tracker</h1>
-    <div class="topbar-right">
-      <div class="today" id="today-label"></div>
-      <button type="button" class="theme-toggle" id="theme-toggle" aria-label="Toggle theme"></button>
+<body class="m-0 p-0 bg-bg text-text font-sans text-[15px] leading-[1.5]" style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;">
+  <header class="flex justify-between items-baseline px-8 py-6 border-b border-border-c flex-wrap gap-2 max-[480px]:px-4">
+    <h1 class="m-0 text-[22px] font-semibold">Habit Tracker</h1>
+    <div class="flex items-center gap-3">
+      <div id="today-label" class="text-muted text-sm"></div>
+      <button type="button" id="theme-toggle" aria-label="Toggle theme"
+        class="bg-panel-2 border border-border-c text-text px-3 py-1.5 rounded-md text-[13px] leading-[1.2] cursor-pointer inline-flex items-center gap-1.5 hover:brightness-110"></button>
     </div>
   </header>
 
-  <main>
+  <main class="max-w-[880px] mx-auto px-4 pt-6 pb-16 flex flex-col gap-5 max-[480px]:px-3 max-[480px]:pt-4 max-[480px]:pb-12">
     <section class="card">
-      <h2>Your habits</h2>
-      <form id="new-habit-form" class="new-habit">
-        <input type="text" id="habit-name" placeholder="e.g. Read 20 minutes" required maxlength="80" />
-        <input type="time" id="habit-time" title="Optional time of day" />
-        <input type="color" id="habit-color" value="#4f46e5" title="Pick a color" />
-        <button type="submit">Add</button>
+      <h2 class="card-h2">Your habits</h2>
+      <form id="new-habit-form" class="flex gap-2 mb-4 flex-wrap">
+        <input type="text" id="habit-name" placeholder="e.g. Read 20 minutes" required maxlength="80"
+          class="flex-1 min-w-0 basis-[180px] px-3 py-2.5 bg-panel-2 border border-border-c rounded-md text-text text-sm" />
+        <input type="time" id="habit-time" title="Optional time of day"
+          class="px-2 py-2 bg-panel-2 border border-border-c rounded-md text-text text-sm" />
+        <input type="color" id="habit-color" value="#4f46e5" title="Pick a color"
+          class="w-[42px] h-[42px] p-0.5 bg-panel-2 border border-border-c rounded-md cursor-pointer" />
+        <button type="submit" class="btn-primary">Add</button>
       </form>
-      <ul id="habits-list" class="habits"></ul>
+      <ul id="habits-list" class="list-none m-0 p-0 flex flex-col gap-2"></ul>
       <p id="empty-habits" class="empty hidden">No habits yet. Add one above to get started.</p>
     </section>
 
     <section class="card">
-      <div class="calendar-header">
-        <h2>Calendar</h2>
-        <div class="month-nav">
-          <button type="button" class="icon" id="prev-month" aria-label="Previous month">&lsaquo;</button>
-          <span id="month-label"></span>
-          <button type="button" class="icon" id="next-month" aria-label="Next month">&rsaquo;</button>
+      <div class="flex justify-between items-center mb-3.5 gap-2">
+        <h2 class="card-h2 mb-0">Calendar</h2>
+        <div class="flex items-center gap-1">
+          <button type="button" id="prev-month" aria-label="Previous month" class="btn-icon">&lsaquo;</button>
+          <span id="month-label" class="min-w-[130px] text-center font-medium max-[480px]:min-w-[100px] max-[480px]:text-[13px]"></span>
+          <button type="button" id="next-month" aria-label="Next month" class="btn-icon">&rsaquo;</button>
         </div>
       </div>
-      <div class="weekday-row" id="weekday-row"></div>
-      <div class="calendar-grid" id="calendar-grid"></div>
+      <div id="weekday-row" class="grid grid-cols-7 gap-1.5 mb-1.5 max-[480px]:gap-[3px]"></div>
+      <div id="calendar-grid" class="grid grid-cols-7 gap-1.5 max-[480px]:gap-[3px]"></div>
     </section>
 
     <section class="card" id="day-detail-card">
-      <h2 id="day-detail-title">Select a day</h2>
-      <div id="day-detail-body" class="day-detail">
+      <h2 id="day-detail-title" class="card-h2">Select a day</h2>
+      <div id="day-detail-body" class="flex flex-col gap-3.5">
         <p class="empty">Click a day in the calendar to log habits for that date.</p>
       </div>
     </section>
 
     <section class="card">
-      <div class="progress-header">
-        <h2>Progress &mdash; last 30 days</h2>
-        <select id="progress-habit-select" class="progress-select" aria-label="Habit to show progress for"></select>
+      <div class="flex justify-between items-center gap-2 mb-3.5 flex-wrap">
+        <h2 class="card-h2 mb-0">Progress &mdash; last 30 days</h2>
+        <select id="progress-habit-select" aria-label="Habit to show progress for"
+          class="bg-panel-2 border border-border-c text-text px-2.5 py-1.5 rounded-md text-[13px] cursor-pointer max-w-[60%]"></select>
       </div>
-      <div class="chart-wrap">
+      <div class="relative h-[240px]">
         <canvas id="progress-chart"></canvas>
       </div>
     </section>
   </main>
 
-  <div id="toast-stack" class="toast-stack" aria-live="polite" aria-atomic="true"></div>
+  <div id="toast-stack" class="fixed right-4 bottom-4 flex flex-col gap-2 z-[1000] pointer-events-none" aria-live="polite" aria-atomic="true"></div>
 </body>
 </html>

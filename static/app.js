@@ -151,6 +151,7 @@ function renderWeekdayRow() {
   if (row.children.length) return;
   ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].forEach(name => {
     const s = document.createElement("span");
+    s.className = "weekday-label";
     s.textContent = name;
     row.appendChild(s);
   });
@@ -180,9 +181,7 @@ function renderHabitsList() {
     name.textContent = h.name;
 
     const chips = document.createElement("div");
-    chips.style.display = "flex";
-    chips.style.gap = "6px";
-    chips.style.flexWrap = "wrap";
+    chips.className = "flex gap-1.5 flex-wrap";
     if (h.time_of_day) {
       const c = document.createElement("span");
       c.className = "chip";
@@ -195,7 +194,7 @@ function renderHabitsList() {
     chips.appendChild(streak);
 
     const del = document.createElement("button");
-    del.className = "icon";
+    del.className = "btn-icon";
     del.innerHTML = "&times;";
     del.title = "Delete habit";
     del.addEventListener("click", async () => {
@@ -369,8 +368,7 @@ function renderDayDetail() {
           name.textContent = h.name;
 
           const right = document.createElement("div");
-          right.style.display = "flex";
-          right.style.gap = "6px";
+          right.className = "flex gap-1.5";
           if (h.time_of_day) {
             const c = document.createElement("span");
             c.className = "chip";
