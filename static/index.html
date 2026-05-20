@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Habit Tracker</title>
+  <link rel="stylesheet" href="/static/style.css" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <h1>Habit Tracker</h1>
+    <div class="topbar-right">
+      <div class="today" id="today-label"></div>
+      <button type="button" class="theme-toggle" id="theme-toggle" aria-label="Toggle theme"></button>
+    </div>
+  </header>
+
+  <main>
+    <section class="card">
+      <h2>Your habits</h2>
+      <form id="new-habit-form" class="new-habit">
+        <input type="text" id="habit-name" placeholder="e.g. Read 20 minutes" required maxlength="80" />
+        <input type="time" id="habit-time" title="Optional time of day" />
+        <input type="color" id="habit-color" value="#4f46e5" title="Pick a color" />
+        <button type="submit">Add</button>
+      </form>
+      <ul id="habits-list" class="habits"></ul>
+      <p id="empty-habits" class="empty hidden">No habits yet. Add one above to get started.</p>
+    </section>
+
+    <section class="card">
+      <div class="calendar-header">
+        <h2>Calendar</h2>
+        <div class="month-nav">
+          <button type="button" class="icon" id="prev-month" aria-label="Previous month">&lsaquo;</button>
+          <span id="month-label"></span>
+          <button type="button" class="icon" id="next-month" aria-label="Next month">&rsaquo;</button>
+        </div>
+      </div>
+      <div class="weekday-row" id="weekday-row"></div>
+      <div class="calendar-grid" id="calendar-grid"></div>
+    </section>
+
+    <section class="card" id="day-detail-card">
+      <h2 id="day-detail-title">Select a day</h2>
+      <div id="day-detail-body" class="day-detail">
+        <p class="empty">Click a day in the calendar to log habits for that date.</p>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Progress &mdash; last 30 days</h2>
+      <div class="chart-wrap">
+        <canvas id="progress-chart"></canvas>
+      </div>
+    </section>
+  </main>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
