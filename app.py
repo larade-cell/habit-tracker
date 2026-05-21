@@ -376,15 +376,31 @@ def export_csv(db: Session = Depends(get_db)) -> StreamingResponse:
 COLOR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
 
 
+def _decode_csv_bytes(data: bytes) -> str:
+    # UTF-16 only when a BOM is present (without one, utf-16 may "succeed" on
+    # garbage). UTF-8 first, then Windows-1252 covers most spreadsheet exports.
+    if data.startswith((b"\xff\xfe", b"\xfe\xff")):
+        try:
+            return data.decode("utf-16")
+        except UnicodeDecodeError:
+            pass
+    for enc in ("utf-8-sig", "cp1252"):
+        try:
+            return data.decode(enc)
+        except UnicodeDecodeError:
+            continue
+    raise HTTPException(
+        status_code=400,
+        detail="could not decode file; please save as UTF-8 CSV",
+    )
+
+
 @app.post("/api/import")
 async def import_csv(
     file: UploadFile = File(...),
     db: Session = Depends(get_db),
 ) -> dict:
-    try:
-        raw = (await file.read()).decode("utf-8-sig")
-    except UnicodeDecodeError:
-        raise HTTPException(status_code=400, detail="file must be UTF-8 encoded")
+    raw = _decode_csv_bytes(await file.read())
 
     reader = csv.DictReader(io.StringIO(raw))
     if not reader.fieldnames or "habit_name" not in reader.fieldnames:
