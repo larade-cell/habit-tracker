@@ -390,13 +390,9 @@ async def import_csv(
     if not reader.fieldnames or "habit_name" not in reader.fieldnames:
         raise HTTPException(status_code=400, detail="missing required column: habit_name")
 
-    existing = {h.name: h for h in db.scalars(select(Habit)).all()}
-    existing_logs: dict[int, set[tuple[date, Optional[str]]]] = {
-        h.id: {(c.day, c.time) for c in h.completions} for h in existing.values()
-    }
-
-    habits_created = 0
-    completions_added = 0
+    # Pass 1: parse CSV into per-habit groups so we can compute the earliest
+    # completion day before deciding each habit's created_on.
+    parsed: dict[str, dict] = {}
     rows_skipped = 0
 
     for row in reader:
@@ -405,17 +401,10 @@ async def import_csv(
             rows_skipped += 1
             continue
 
-        habit = existing.get(name)
-        if habit is None:
+        entry = parsed.setdefault(name, {"color": None, "completions": set()})
+        if entry["color"] is None:
             color = (row.get("color") or "").strip()
-            if not COLOR_RE.match(color):
-                color = "#4f46e5"
-            habit = Habit(name=name, color=color)
-            db.add(habit)
-            db.flush()
-            existing[name] = habit
-            existing_logs[habit.id] = set()
-            habits_created += 1
+            entry["color"] = color if COLOR_RE.match(color) else "#4f46e5"
 
         day_raw = (row.get("day") or "").strip()
         if not day_raw:
@@ -427,16 +416,49 @@ async def import_csv(
             continue
         log_time_raw = (row.get("time") or "").strip()
         log_time = log_time_raw if TIME_RE.match(log_time_raw) else None
-        key = (day_value, log_time)
-        if key in existing_logs[habit.id]:
-            continue
-        db.add(Completion(habit_id=habit.id, day=day_value, time=log_time))
-        existing_logs[habit.id].add(key)
-        completions_added += 1
+        entry["completions"].add((day_value, log_time))
+
+    # Pass 2: apply to DB.
+    existing = {h.name: h for h in db.scalars(select(Habit)).all()}
+    existing_logs: dict[int, set[tuple[date, Optional[str]]]] = {
+        h.id: {(c.day, c.time) for c in h.completions} for h in existing.values()
+    }
+
+    habits_created = 0
+    habits_updated = 0
+    completions_added = 0
+
+    for name, data in parsed.items():
+        completions: set[tuple[date, Optional[str]]] = data["completions"]
+        earliest = min((d for d, _ in completions), default=None)
+
+        habit = existing.get(name)
+        if habit is None:
+            habit = Habit(
+                name=name,
+                color=data["color"],
+                created_on=earliest or date.today(),
+            )
+            db.add(habit)
+            db.flush()
+            existing[name] = habit
+            existing_logs[habit.id] = set()
+            habits_created += 1
+        elif earliest is not None and earliest < habit.created_on:
+            habit.created_on = earliest
+            habits_updated += 1
+
+        for key in completions:
+            if key in existing_logs[habit.id]:
+                continue
+            db.add(Completion(habit_id=habit.id, day=key[0], time=key[1]))
+            existing_logs[habit.id].add(key)
+            completions_added += 1
 
     db.commit()
     return {
         "habits_created": habits_created,
+        "habits_updated": habits_updated,
         "completions_added": completions_added,
         "rows_skipped": rows_skipped,
     }

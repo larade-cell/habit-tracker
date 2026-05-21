@@ -658,11 +658,13 @@ document.getElementById("import-csv-input").addEventListener("change", async e =
   btn.innerHTML = '<span class="spinner"></span> Importing…';
   try {
     const r = await api.importCsv(file);
-    toast(
-      `Imported: ${r.habits_created} new habit(s), ${r.completions_added} completion(s)` +
-        (r.rows_skipped ? `, ${r.rows_skipped} row(s) skipped` : ""),
-      "info",
-    );
+    const parts = [
+      `${r.habits_created} new habit(s)`,
+      `${r.completions_added} completion(s)`,
+    ];
+    if (r.habits_updated) parts.push(`${r.habits_updated} habit(s) backfilled`);
+    if (r.rows_skipped) parts.push(`${r.rows_skipped} row(s) skipped`);
+    toast(`Imported: ${parts.join(", ")}`, "info");
     await refreshAll();
   } catch (err) {
     toast(err.message || "Import failed");
