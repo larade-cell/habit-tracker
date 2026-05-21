@@ -25,6 +25,7 @@ const api = {
       : `/api/stats?days=30&habit_id=${habitId}`;
     return request(url);
   },
+  suggestHabit: () => request("/api/habits/suggest", { method: "POST" }),
 };
 
 // ---------- Toast + loading helpers ----------
@@ -596,6 +597,25 @@ document.getElementById("new-habit-form").addEventListener("submit", async e => 
   } finally {
     submitBtn.disabled = false;
     submitBtn.textContent = prevLabel;
+  }
+});
+
+document.getElementById("suggest-habit-btn").addEventListener("click", async e => {
+  const btn = e.currentTarget;
+  const prevLabel = btn.textContent;
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span> Thinking…';
+  try {
+    const s = await api.suggestHabit();
+    document.getElementById("habit-name").value = s.name;
+    document.getElementById("habit-time").value = s.time_of_day || "";
+    document.getElementById("habit-color").value = s.color;
+    toast(s.reason, "info");
+  } catch (err) {
+    toast(err.message || "Could not get a suggestion");
+  } finally {
+    btn.disabled = false;
+    btn.textContent = prevLabel;
   }
 });
 

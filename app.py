@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import json
 import logging
+import os
 import re
 from datetime import date, timedelta
 from pathlib import Path
@@ -132,6 +134,13 @@ class StatsDay(BaseModel):
     rate: float
 
 
+class HabitSuggestion(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+    color: str = Field(pattern=r"^#[0-9a-fA-F]{6}$")
+    time_of_day: Optional[str] = Field(default=None)
+    reason: str = Field(min_length=1, max_length=240)
+
+
 # ---------- Streak helpers ----------
 
 def _streaks(days_done: set[date], today: date) -> tuple[int, int]:
@@ -223,6 +232,73 @@ def list_habits(db: Session = Depends(get_db)) -> list[HabitOut]:
         select(Habit).order_by(Habit.time_of_day.is_(None), Habit.time_of_day, Habit.id)
     ).all()
     return [_serialize(h, today) for h in habits]
+
+
+SUGGEST_SYSTEM_PROMPT = (
+    "You suggest one new daily habit that complements a user's existing habits. "
+    "Avoid duplicating or near-duplicating any existing habit. Prefer habits that "
+    "fill an obvious gap (e.g. movement, mindfulness, learning, social, sleep). "
+    "Respond with a single JSON object and nothing else, with keys: "
+    '"name" (short imperative phrase, max 80 chars), '
+    '"color" (hex like #4f46e5, distinct from existing colors when possible), '
+    '"time_of_day" (24h HH:MM string or null), '
+    '"reason" (one sentence, max 240 chars, explaining why this habit fits).'
+)
+
+
+def _suggest_habit_via_openai(existing: list[Habit]) -> HabitSuggestion:
+    api_key = os.environ.get("OPENAI_API_KEY")
+    if not api_key:
+        raise HTTPException(
+            status_code=503,
+            detail="suggestions unavailable: OPENAI_API_KEY is not set",
+        )
+
+    from openai import OpenAI, OpenAIError
+
+    summary = (
+        "\n".join(
+            f"- {h.name} (color {h.color}, time {h.time_of_day or 'anytime'})"
+            for h in existing
+        )
+        or "(none yet)"
+    )
+
+    try:
+        client = OpenAI(api_key=api_key)
+        completion = client.chat.completions.create(
+            model="gpt-4o-mini",
+            response_format={"type": "json_object"},
+            messages=[
+                {"role": "system", "content": SUGGEST_SYSTEM_PROMPT},
+                {"role": "user", "content": f"Existing habits:\n{summary}"},
+            ],
+        )
+    except OpenAIError as exc:
+        logger.warning("openai request failed: %s", exc)
+        raise HTTPException(status_code=502, detail="suggestion service failed") from exc
+
+    raw = completion.choices[0].message.content or ""
+    try:
+        parsed = json.loads(raw)
+    except json.JSONDecodeError as exc:
+        logger.warning("openai returned non-json: %r", raw)
+        raise HTTPException(status_code=502, detail="suggestion service returned invalid data") from exc
+
+    try:
+        suggestion = HabitSuggestion.model_validate(parsed)
+    except ValueError as exc:
+        logger.warning("openai suggestion failed validation: %s", exc)
+        raise HTTPException(status_code=502, detail="suggestion service returned invalid data") from exc
+
+    suggestion.time_of_day = _normalize_time(suggestion.time_of_day)
+    return suggestion
+
+
+@app.post("/api/habits/suggest", response_model=HabitSuggestion)
+def suggest_habit(db: Session = Depends(get_db)) -> HabitSuggestion:
+    existing = db.scalars(select(Habit)).all()
+    return _suggest_habit_via_openai(existing)
 
 
 @app.post("/api/habits", response_model=HabitOut, status_code=201)
