@@ -186,6 +186,13 @@ def _normalize_time(value: Optional[str]) -> Optional[str]:
     return value
 
 
+def _get_habit_or_404(db: Session, habit_id: int) -> Habit:
+    habit = db.get(Habit, habit_id)
+    if habit is None:
+        raise HTTPException(status_code=404, detail="habit not found")
+    return habit
+
+
 # ---------- App ----------
 
 app = FastAPI(title="Habit Tracker")
@@ -233,9 +240,7 @@ def create_habit(payload: HabitCreate, db: Session = Depends(get_db)) -> HabitOu
 
 @app.delete("/api/habits/{habit_id}", status_code=204, response_class=Response)
 def delete_habit(habit_id: int, db: Session = Depends(get_db)):
-    habit = db.get(Habit, habit_id)
-    if habit is None:
-        raise HTTPException(status_code=404, detail="habit not found")
+    habit = _get_habit_or_404(db, habit_id)
     db.delete(habit)
     db.commit()
     return Response(status_code=204)
@@ -247,12 +252,11 @@ def toggle_completion(
     day: Optional[date] = Query(default=None, alias="date"),
     db: Session = Depends(get_db),
 ) -> HabitOut:
-    habit = db.get(Habit, habit_id)
-    if habit is None:
-        raise HTTPException(status_code=404, detail="habit not found")
+    habit = _get_habit_or_404(db, habit_id)
 
-    target = day or date.today()
-    if target > date.today():
+    today = date.today()
+    target = day or today
+    if target > today:
         raise HTTPException(status_code=400, detail="cannot mark a future date")
 
     existing = db.scalar(
@@ -266,7 +270,7 @@ def toggle_completion(
         db.delete(existing)
     db.commit()
     db.refresh(habit)
-    return _serialize(habit, date.today())
+    return _serialize(habit, today)
 
 
 @app.get("/api/completions", response_model=list[CompletionOut])
@@ -296,9 +300,7 @@ def stats(
     per_day: dict[date, int] = {start + timedelta(days=i): 0 for i in range(days)}
 
     if habit_id is not None:
-        habit = db.get(Habit, habit_id)
-        if habit is None:
-            raise HTTPException(status_code=404, detail="habit not found")
+        _get_habit_or_404(db, habit_id)
         rows = db.scalars(
             select(Completion).where(
                 Completion.habit_id == habit_id,

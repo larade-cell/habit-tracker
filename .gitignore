@@ -1,0 +1,7 @@
+.venv/
+venv/
+__pycache__/
+*.pyc
+habits.db
+.env
+.DS_Store
