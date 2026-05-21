@@ -188,20 +188,21 @@ function renderWeekdayRow() {
 function renderHabitsList() {
   const list = document.getElementById("habits-list");
   const empty = document.getElementById("empty-habits");
+  const emptyFilter = document.getElementById("empty-filter");
   list.innerHTML = "";
+  empty.classList.add("hidden");
+  emptyFilter.classList.add("hidden");
+
   if (state.habits.length === 0) {
-    empty.textContent = "No habits yet. Add one above to get started.";
     empty.classList.remove("hidden");
     return;
   }
 
   const visible = applyHabitsFilterSort(state.habits);
   if (visible.length === 0) {
-    empty.textContent = "No habits match the current filter.";
-    empty.classList.remove("hidden");
+    emptyFilter.classList.remove("hidden");
     return;
   }
-  empty.classList.add("hidden");
 
   visible.forEach(h => {
     const li = document.createElement("li");
@@ -330,6 +331,7 @@ function renderDayDetail() {
   const todayIso = iso(today());
   const isFuture = state.selectedDay > todayIso;
   const isToday = state.selectedDay === todayIso;
+  const isPast = state.selectedDay < todayIso;
   const dayLogs = state.completionsByDay.get(state.selectedDay) || new Map();
 
   const eligible = state.habits.filter(h => h.created_on <= state.selectedDay);
@@ -340,8 +342,15 @@ function renderDayDetail() {
     return;
   }
 
+  // For past days, show only what was actually logged.
+  const toShow = isPast ? eligible.filter(h => dayLogs.has(h.id)) : eligible;
+  if (toShow.length === 0) {
+    body.innerHTML = `<p class="empty">Nothing was logged on this day.</p>`;
+    return;
+  }
+
   body.innerHTML = "";
-  eligible
+  toShow
     .slice()
     .sort((a, b) => a.name.localeCompare(b.name))
     .forEach(h => {
@@ -382,12 +391,12 @@ function renderDayDetail() {
       });
       row.appendChild(chips);
 
-      if (!isFuture) {
+      if (isToday) {
         const addWrap = document.createElement("div");
         addWrap.className = "flex items-center gap-1.5";
         const timeInput = document.createElement("input");
         timeInput.type = "time";
-        timeInput.value = isToday ? currentHHMM() : "";
+        timeInput.value = currentHHMM();
         timeInput.className = "px-1.5 py-1 bg-panel-2 border border-border-c rounded-md text-text text-xs";
         timeInput.title = "Time for the new log (optional)";
         const addBtn = document.createElement("button");
