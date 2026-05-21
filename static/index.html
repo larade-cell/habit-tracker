@@ -75,8 +75,9 @@
       .check { @apply w-[30px] h-[30px] rounded-full border-2 border-border-c bg-transparent cursor-pointer grid place-items-center p-0 text-white text-base shrink-0 disabled:opacity-40 disabled:cursor-not-allowed; }
       .check.done { @apply bg-success border-success; }
 
-      .spinner { @apply inline-block w-3.5 h-3.5 border-2 border-border-c border-t-accent rounded-full animate-spin align-[-2px]; }
-      .spinner.lg { @apply w-[22px] h-[22px] border-[3px]; }
+      .spinner { @apply inline-block animate-spin text-sm leading-none align-[-2px]; }
+      .spinner::before { content: "⏳"; display: inline-block; }
+      .spinner.lg { @apply text-2xl; }
 
       .card.is-loading { @apply relative; }
       .card.is-loading::after { content: ""; @apply absolute inset-0 bg-panel opacity-[0.45] rounded-[10px] pointer-events-none; }
