@@ -600,6 +600,32 @@ document.getElementById("new-habit-form").addEventListener("submit", async e => 
   }
 });
 
+document.addEventListener("keydown", e => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+
+  const el = document.activeElement;
+  const isTyping = el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT");
+
+  if (e.key === "Escape") {
+    if (isTyping) {
+      if ("value" in el) el.value = "";
+      el.blur();
+      e.preventDefault();
+    }
+    return;
+  }
+
+  if (isTyping) return;
+
+  if (e.key === "n") {
+    document.getElementById("habit-name").focus();
+    e.preventDefault();
+  } else if (e.key === "d") {
+    toggleTheme();
+    e.preventDefault();
+  }
+});
+
 document.getElementById("suggest-habit-btn").addEventListener("click", async e => {
   const btn = e.currentTarget;
   const prevLabel = btn.textContent;
