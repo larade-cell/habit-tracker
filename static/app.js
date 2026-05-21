@@ -147,7 +147,30 @@ const state = {
   chart: null,
   // null = all habits, or a habit id
   progressHabit: null,
+  habitsFilter: "all",
+  habitsSort: "time",
 };
+
+function applyHabitsFilterSort(habits) {
+  let out = habits;
+  if (state.habitsFilter === "done") out = out.filter(h => h.done_today);
+  else if (state.habitsFilter === "not-done") out = out.filter(h => !h.done_today);
+
+  const cmp = {
+    time: (a, b) => {
+      const at = a.time_of_day, bt = b.time_of_day;
+      if (at == null && bt != null) return 1;
+      if (bt == null && at != null) return -1;
+      if (at !== bt) return (at || "").localeCompare(bt || "");
+      return a.id - b.id;
+    },
+    name: (a, b) => a.name.localeCompare(b.name),
+    "current-streak": (a, b) => b.current_streak - a.current_streak || a.name.localeCompare(b.name),
+    "longest-streak": (a, b) => b.longest_streak - a.longest_streak || a.name.localeCompare(b.name),
+  }[state.habitsSort];
+
+  return cmp ? [...out].sort(cmp) : out;
+}
 
 // ---------- Renderers ----------
 
@@ -167,12 +190,20 @@ function renderHabitsList() {
   const empty = document.getElementById("empty-habits");
   list.innerHTML = "";
   if (state.habits.length === 0) {
+    empty.textContent = "No habits yet. Add one above to get started.";
+    empty.classList.remove("hidden");
+    return;
+  }
+
+  const visible = applyHabitsFilterSort(state.habits);
+  if (visible.length === 0) {
+    empty.textContent = "No habits match the current filter.";
     empty.classList.remove("hidden");
     return;
   }
   empty.classList.add("hidden");
 
-  state.habits.forEach(h => {
+  visible.forEach(h => {
     const li = document.createElement("li");
     li.className = "habit-row";
     li.style.borderLeftColor = h.color;
@@ -551,6 +582,14 @@ document.getElementById("progress-habit-select").addEventListener("change", e =>
   const v = e.target.value;
   state.progressHabit = v === "" ? null : Number(v);
   renderChart();
+});
+document.getElementById("habits-filter").addEventListener("change", e => {
+  state.habitsFilter = e.target.value;
+  renderHabitsList();
+});
+document.getElementById("habits-sort").addEventListener("change", e => {
+  state.habitsSort = e.target.value;
+  renderHabitsList();
 });
 renderWeekdayRow();
 

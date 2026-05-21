@@ -123,6 +123,21 @@
           class="w-[42px] h-[42px] p-0.5 bg-panel-2 border border-border-c rounded-md cursor-pointer" />
         <button type="submit" class="btn-primary">Add</button>
       </form>
+      <div class="flex items-center gap-2 mb-3 flex-wrap text-[13px] text-muted">
+        <label for="habits-filter">Filter</label>
+        <select id="habits-filter" class="bg-panel-2 border border-border-c text-text px-2 py-1 rounded-md text-[13px] cursor-pointer">
+          <option value="all">All</option>
+          <option value="done">Done today</option>
+          <option value="not-done">Not done today</option>
+        </select>
+        <label for="habits-sort" class="ml-2">Sort</label>
+        <select id="habits-sort" class="bg-panel-2 border border-border-c text-text px-2 py-1 rounded-md text-[13px] cursor-pointer">
+          <option value="time">Time of day</option>
+          <option value="name">Name</option>
+          <option value="current-streak">Current streak</option>
+          <option value="longest-streak">Longest streak</option>
+        </select>
+      </div>
       <ul id="habits-list" class="list-none m-0 p-0 flex flex-col gap-2"></ul>
       <p id="empty-habits" class="empty hidden">No habits yet. Add one above to get started.</p>
     </section>
