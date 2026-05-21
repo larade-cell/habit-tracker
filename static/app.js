@@ -79,12 +79,34 @@ function confirmDialog({ title, message, confirmLabel = "Delete", cancelLabel = 
   });
 }
 
-function toast(message, kind = "error") {
+function toast(arg, kindArg) {
+  let title, description, kind;
+  if (typeof arg === "string") {
+    title = arg;
+    description = "";
+    kind = kindArg || "error";
+  } else {
+    title = arg.title || "";
+    description = arg.description || "";
+    kind = arg.kind || "error";
+  }
   const stack = document.getElementById("toast-stack");
   if (!stack) return;
   const el = document.createElement("div");
-  el.className = `toast ${kind === "info" ? "info" : ""}`;
-  el.textContent = message;
+  const variant = kind === "info" ? "info" : kind === "success" ? "success" : "";
+  el.className = `toast ${variant}`.trim();
+  if (title) {
+    const t = document.createElement("div");
+    t.className = "toast-title";
+    t.textContent = title;
+    el.appendChild(t);
+  }
+  if (description) {
+    const d = document.createElement("div");
+    d.className = "toast-desc";
+    d.textContent = description;
+    el.appendChild(d);
+  }
   stack.appendChild(el);
   setTimeout(() => {
     el.style.transition = "opacity 0.2s";
@@ -278,8 +300,9 @@ function renderHabitsList() {
       try {
         await api.removeHabit(h.id);
         await refreshAll();
+        toast({ kind: "success", title: `Deleted "${h.name}"` });
       } catch (err) {
-        toast(err.message || "Delete failed");
+        toast({ kind: "error", title: "Could not delete habit", description: err.message });
         del.disabled = false;
         del.innerHTML = "&times;";
       }
@@ -425,7 +448,7 @@ function renderDayDetail() {
             await api.removeCompletion(log.id);
             await refreshAll();
           } catch (err) {
-            toast(err.message || "Remove failed");
+            toast({ kind: "error", title: "Could not remove log", description: err.message });
             chip.disabled = false;
             chip.textContent = prev;
           }
@@ -454,7 +477,7 @@ function renderDayDetail() {
             await api.logCompletion(h.id, state.selectedDay, timeInput.value || null);
             await refreshAll();
           } catch (err) {
-            toast(err.message || "Log failed");
+            toast({ kind: "error", title: "Could not log habit", description: err.message });
             addBtn.disabled = false;
             addBtn.innerHTML = "+";
           }
@@ -498,7 +521,7 @@ async function renderChart() {
   try {
     data = await api.stats(habitId);
   } catch (err) {
-    toast(err.message || "Failed to load progress");
+    toast({ kind: "error", title: "Could not load progress", description: err.message });
     setCardBusy(chartCard, false);
     return;
   }
@@ -616,7 +639,7 @@ async function refreshAll() {
     populateProgressSelect();
     await renderChart();
   } catch (err) {
-    toast(err.message || "Failed to load data");
+    toast({ kind: "error", title: "Could not load data", description: err.message });
   } finally {
     setCardBusy(habitsCard, false);
     setCardBusy(chartCard, false);
@@ -655,7 +678,7 @@ async function navMonth(delta, btn) {
     await loadCompletionsForMonth();
     renderCalendar();
   } catch (err) {
-    toast(err.message || "Failed to load month");
+    toast({ kind: "error", title: "Could not load month", description: err.message });
   } finally {
     btn.disabled = prev;
   }
@@ -679,8 +702,9 @@ document.getElementById("new-habit-form").addEventListener("submit", async e => 
     await api.createHabit({ name, color: colorEl.value });
     nameEl.value = "";
     await refreshAll();
+    toast({ kind: "success", title: `Added "${name}"` });
   } catch (err) {
-    toast(err.message || "Could not create habit");
+    toast({ kind: "error", title: "Could not add habit", description: err.message });
   } finally {
     submitBtn.disabled = false;
     submitBtn.textContent = prevLabel;
@@ -716,10 +740,10 @@ document.getElementById("import-csv-input").addEventListener("change", async e =
     ];
     if (r.habits_updated) parts.push(`${r.habits_updated} habit(s) backfilled`);
     if (r.rows_skipped) parts.push(`${r.rows_skipped} row(s) skipped`);
-    toast(`Imported: ${parts.join(", ")}`, "info");
     await refreshAll();
+    toast({ kind: "success", title: "Import complete", description: parts.join(", ") });
   } catch (err) {
-    toast(err.message || "Import failed");
+    toast({ kind: "error", title: "Import failed", description: err.message });
   } finally {
     btn.disabled = false;
     btn.textContent = prevLabel;

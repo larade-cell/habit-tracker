@@ -88,6 +88,9 @@
 
       .toast { @apply bg-panel border border-danger border-l-4 border-l-danger text-text px-3.5 py-2.5 rounded-lg text-[13px] max-w-[320px] shadow-[0_6px_20px_rgba(0,0,0,0.25)] pointer-events-auto animate-toast-in; }
       .toast.info { @apply border-accent border-l-accent; }
+      .toast.success { @apply border-success border-l-success; }
+      .toast .toast-title { @apply font-semibold; }
+      .toast .toast-desc { @apply text-muted mt-0.5; }
     }
   </style>
   <script defer src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
