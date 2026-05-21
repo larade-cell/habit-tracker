@@ -25,7 +25,11 @@ const api = {
       : `/api/stats?days=30&habit_id=${habitId}`;
     return request(url);
   },
-  suggestHabit: () => request("/api/habits/suggest", { method: "POST" }),
+  importCsv: file => {
+    const fd = new FormData();
+    fd.append("file", file);
+    return request("/api/import", { method: "POST", body: fd });
+  },
 };
 
 // ---------- Toast + loading helpers ----------
@@ -600,6 +604,44 @@ document.getElementById("new-habit-form").addEventListener("submit", async e => 
   }
 });
 
+document.getElementById("export-csv-btn").addEventListener("click", () => {
+  const a = document.createElement("a");
+  a.href = "/api/export.csv";
+  a.download = "";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+});
+
+document.getElementById("import-csv-btn").addEventListener("click", () => {
+  document.getElementById("import-csv-input").click();
+});
+
+document.getElementById("import-csv-input").addEventListener("change", async e => {
+  const input = e.currentTarget;
+  const file = input.files && input.files[0];
+  if (!file) return;
+  const btn = document.getElementById("import-csv-btn");
+  const prevLabel = btn.textContent;
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span> Importing…';
+  try {
+    const r = await api.importCsv(file);
+    toast(
+      `Imported: ${r.habits_created} new habit(s), ${r.completions_added} completion(s)` +
+        (r.rows_skipped ? `, ${r.rows_skipped} row(s) skipped` : ""),
+      "info",
+    );
+    await refreshAll();
+  } catch (err) {
+    toast(err.message || "Import failed");
+  } finally {
+    btn.disabled = false;
+    btn.textContent = prevLabel;
+    input.value = "";
+  }
+});
+
 document.addEventListener("keydown", e => {
   if (e.metaKey || e.ctrlKey || e.altKey) return;
 
@@ -623,25 +665,6 @@ document.addEventListener("keydown", e => {
   } else if (e.key === "d") {
     toggleTheme();
     e.preventDefault();
-  }
-});
-
-document.getElementById("suggest-habit-btn").addEventListener("click", async e => {
-  const btn = e.currentTarget;
-  const prevLabel = btn.textContent;
-  btn.disabled = true;
-  btn.innerHTML = '<span class="spinner"></span> Thinking…';
-  try {
-    const s = await api.suggestHabit();
-    document.getElementById("habit-name").value = s.name;
-    document.getElementById("habit-time").value = s.time_of_day || "";
-    document.getElementById("habit-color").value = s.color;
-    toast(s.reason, "info");
-  } catch (err) {
-    toast(err.message || "Could not get a suggestion");
-  } finally {
-    btn.disabled = false;
-    btn.textContent = prevLabel;
   }
 });
 

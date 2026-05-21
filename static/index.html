@@ -104,7 +104,16 @@
 
   <main class="max-w-[880px] mx-auto px-4 pt-6 pb-16 flex flex-col gap-5 max-[480px]:px-3 max-[480px]:pt-4 max-[480px]:pb-12">
     <section class="card">
-      <h2 class="card-h2">Your habits</h2>
+      <div class="flex justify-between items-center mb-3.5 gap-2">
+        <h2 class="card-h2 mb-0">Your habits</h2>
+        <div class="flex items-center gap-1">
+          <button type="button" id="export-csv-btn" title="Download all habits and completions as CSV"
+            class="bg-panel-2 border border-border-c text-text px-2.5 py-1.5 rounded-md text-[13px] leading-[1.2] cursor-pointer hover:brightness-110">Export CSV</button>
+          <button type="button" id="import-csv-btn" title="Import habits and completions from a CSV file"
+            class="bg-panel-2 border border-border-c text-text px-2.5 py-1.5 rounded-md text-[13px] leading-[1.2] cursor-pointer hover:brightness-110 disabled:opacity-40 disabled:cursor-not-allowed">Import CSV</button>
+          <input type="file" id="import-csv-input" accept=".csv,text/csv" class="hidden" />
+        </div>
+      </div>
       <form id="new-habit-form" class="flex gap-2 mb-4 flex-wrap">
         <input type="text" id="habit-name" placeholder="e.g. Read 20 minutes" required maxlength="80"
           class="flex-1 min-w-0 basis-[180px] px-3 py-2.5 bg-panel-2 border border-border-c rounded-md text-text text-sm" />
@@ -113,8 +122,6 @@
         <input type="color" id="habit-color" value="#4f46e5" title="Pick a color"
           class="w-[42px] h-[42px] p-0.5 bg-panel-2 border border-border-c rounded-md cursor-pointer" />
         <button type="submit" class="btn-primary">Add</button>
-        <button type="button" id="suggest-habit-btn" title="Suggest a habit based on your existing ones"
-          class="px-[18px] py-2.5 bg-panel-2 text-text border border-border-c rounded-md text-sm font-medium cursor-pointer hover:brightness-110 disabled:opacity-40 disabled:cursor-not-allowed">Suggest</button>
       </form>
       <ul id="habits-list" class="list-none m-0 p-0 flex flex-col gap-2"></ul>
       <p id="empty-habits" class="empty hidden">No habits yet. Add one above to get started.</p>
