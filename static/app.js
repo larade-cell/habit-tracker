@@ -41,6 +41,44 @@ const api = {
 
 // ---------- Toast + loading helpers ----------
 
+function confirmDialog({ title, message, confirmLabel = "Delete", cancelLabel = "Cancel" }) {
+  return new Promise(resolve => {
+    const dialog = document.getElementById("confirm-dialog");
+    const okBtn = document.getElementById("confirm-ok");
+    const cancelBtn = document.getElementById("confirm-cancel");
+    const prevFocus = document.activeElement;
+
+    document.getElementById("confirm-title").textContent = title;
+    document.getElementById("confirm-message").textContent = message;
+    okBtn.textContent = confirmLabel;
+    cancelBtn.textContent = cancelLabel;
+
+    const cleanup = () => {
+      dialog.classList.add("hidden");
+      okBtn.removeEventListener("click", onOk);
+      cancelBtn.removeEventListener("click", onCancel);
+      dialog.removeEventListener("click", onBackdrop);
+      document.removeEventListener("keydown", onKey, true);
+      if (prevFocus && typeof prevFocus.focus === "function") prevFocus.focus();
+    };
+    const onOk = () => { cleanup(); resolve(true); };
+    const onCancel = () => { cleanup(); resolve(false); };
+    const onBackdrop = e => { if (e.target === dialog) onCancel(); };
+    const onKey = e => {
+      if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); onCancel(); }
+      else if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); onOk(); }
+    };
+
+    okBtn.addEventListener("click", onOk);
+    cancelBtn.addEventListener("click", onCancel);
+    dialog.addEventListener("click", onBackdrop);
+    document.addEventListener("keydown", onKey, true);
+
+    dialog.classList.remove("hidden");
+    okBtn.focus();
+  });
+}
+
 function toast(message, kind = "error") {
   const stack = document.getElementById("toast-stack");
   if (!stack) return;
@@ -229,7 +267,12 @@ function renderHabitsList() {
     del.innerHTML = "&times;";
     del.title = "Delete habit";
     del.addEventListener("click", async () => {
-      if (!confirm(`Delete "${h.name}"? All its history will be lost.`)) return;
+      const ok = await confirmDialog({
+        title: `Delete "${h.name}"?`,
+        message: "All of its completion history will be permanently lost. This cannot be undone.",
+        confirmLabel: "Delete",
+      });
+      if (!ok) return;
       del.disabled = true;
       del.innerHTML = '<span class="spinner"></span>';
       try {
@@ -686,6 +729,7 @@ document.getElementById("import-csv-input").addEventListener("change", async e =
 
 document.addEventListener("keydown", e => {
   if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (!document.getElementById("confirm-dialog").classList.contains("hidden")) return;
 
   const el = document.activeElement;
   const isTyping = el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT");

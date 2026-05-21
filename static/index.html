@@ -177,5 +177,19 @@
   </main>
 
   <div id="toast-stack" class="fixed right-4 bottom-4 flex flex-col gap-2 z-[1000] pointer-events-none" aria-live="polite" aria-atomic="true"></div>
+
+  <div id="confirm-dialog" role="dialog" aria-modal="true" aria-labelledby="confirm-title"
+    class="hidden fixed inset-0 z-[1100] flex items-center justify-center bg-black/50 px-4">
+    <div class="bg-panel border border-border-c rounded-[10px] p-5 max-w-[420px] w-full shadow-[0_10px_30px_rgba(0,0,0,0.35)]">
+      <h3 id="confirm-title" class="m-0 mb-2 text-base font-semibold"></h3>
+      <p id="confirm-message" class="m-0 mb-4 text-sm text-muted"></p>
+      <div class="flex justify-end gap-2">
+        <button id="confirm-cancel" type="button"
+          class="px-3 py-2 bg-panel-2 border border-border-c text-text rounded-md text-sm cursor-pointer hover:brightness-110">Cancel</button>
+        <button id="confirm-ok" type="button"
+          class="px-3 py-2 bg-danger text-white border-0 rounded-md text-sm font-medium cursor-pointer hover:brightness-110">Delete</button>
+      </div>
+    </div>
+  </div>
 </body>
 </html>
