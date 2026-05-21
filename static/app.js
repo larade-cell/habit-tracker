@@ -17,7 +17,14 @@ const api = {
       body: JSON.stringify(body),
     }),
   removeHabit: id => request(`/api/habits/${id}`, { method: "DELETE" }),
-  toggle: (id, day) => request(`/api/habits/${id}/toggle?date=${day}`, { method: "POST" }),
+  logCompletion: (habitId, day, time) =>
+    request(`/api/habits/${habitId}/completions`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ day, time }),
+    }),
+  removeCompletion: completionId =>
+    request(`/api/completions/${completionId}`, { method: "DELETE" }),
   completions: (start, end) => request(`/api/completions?start=${start}&end=${end}`),
   stats: habitId => {
     const url = habitId == null
@@ -137,7 +144,7 @@ applyTheme(preferredTheme());
 
 const state = {
   habits: [],
-  // map<iso-day, Set<habit_id>>
+  // map<iso-day, Map<habit_id, Array<{id, time}>>>
   completionsByDay: new Map(),
   monthCursor: (() => {
     const d = today();
@@ -287,9 +294,9 @@ function renderCalendar() {
 
     const dots = document.createElement("div");
     dots.className = "day-dots";
-    const completedIds = state.completionsByDay.get(dIso) || new Set();
+    const byHabit = state.completionsByDay.get(dIso) || new Map();
     const colors = state.habits
-      .filter(h => completedIds.has(h.id))
+      .filter(h => byHabit.has(h.id))
       .map(h => h.color);
     const MAX_DOTS = 4;
     colors.slice(0, MAX_DOTS).forEach(c => {
@@ -316,6 +323,11 @@ function renderCalendar() {
   }
 }
 
+function currentHHMM() {
+  const d = new Date();
+  return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+}
+
 function renderDayDetail() {
   const title = document.getElementById("day-detail-title");
   const body = document.getElementById("day-detail-body");
@@ -330,7 +342,8 @@ function renderDayDetail() {
 
   const todayIso = iso(today());
   const isFuture = state.selectedDay > todayIso;
-  const completedIds = state.completionsByDay.get(state.selectedDay) || new Set();
+  const isToday = state.selectedDay === todayIso;
+  const dayLogs = state.completionsByDay.get(state.selectedDay) || new Map();
 
   const eligible = state.habits.filter(h => h.created_on <= state.selectedDay);
   if (eligible.length === 0) {
@@ -340,7 +353,6 @@ function renderDayDetail() {
     return;
   }
 
-  // group by time-of-day bucket
   const buckets = new Map();
   const bucketFor = h => {
     if (!h.time_of_day) return { key: "zzzz", label: "Anytime" };
@@ -372,47 +384,71 @@ function renderDayDetail() {
         .sort((a, b) => (a.time_of_day || "").localeCompare(b.time_of_day || ""))
         .forEach(h => {
           const row = document.createElement("div");
-          row.className = "detail-row";
+          row.className = "detail-row flex-wrap";
           row.style.borderLeftColor = h.color;
-
-          const check = document.createElement("button");
-          check.className = "check" + (completedIds.has(h.id) ? " done" : "");
-          check.innerHTML = completedIds.has(h.id) ? "&#10003;" : "";
-          check.disabled = isFuture;
-          check.title = isFuture
-            ? "Cannot log a future date"
-            : completedIds.has(h.id)
-              ? "Mark undone"
-              : "Mark done";
-          check.addEventListener("click", async () => {
-            if (isFuture || check.disabled) return;
-            check.disabled = true;
-            const prevHtml = check.innerHTML;
-            check.innerHTML = '<span class="spinner"></span>';
-            try {
-              await api.toggle(h.id, state.selectedDay);
-              await refreshAll();
-            } catch (err) {
-              toast(err.message || "Toggle failed");
-              check.disabled = false;
-              check.innerHTML = prevHtml;
-            }
-          });
 
           const name = document.createElement("span");
           name.className = "name";
           name.textContent = h.name;
+          row.appendChild(name);
 
-          const right = document.createElement("div");
-          right.className = "flex gap-1.5";
-          if (h.time_of_day) {
-            const c = document.createElement("span");
-            c.className = "chip";
-            c.textContent = fmtTime(h.time_of_day);
-            right.appendChild(c);
+          const chips = document.createElement("div");
+          chips.className = "flex gap-1.5 flex-wrap";
+          const logs = (dayLogs.get(h.id) || [])
+            .slice()
+            .sort((a, b) => (a.time || "").localeCompare(b.time || ""));
+          logs.forEach(log => {
+            const chip = document.createElement("button");
+            chip.type = "button";
+            chip.className = "chip cursor-pointer hover:border-danger hover:text-danger";
+            chip.textContent = (log.time ? fmtTime(log.time) : "logged") + " ×";
+            chip.title = "Remove this log";
+            chip.addEventListener("click", async () => {
+              chip.disabled = true;
+              const prev = chip.textContent;
+              chip.textContent = "…";
+              try {
+                await api.removeCompletion(log.id);
+                await refreshAll();
+              } catch (err) {
+                toast(err.message || "Remove failed");
+                chip.disabled = false;
+                chip.textContent = prev;
+              }
+            });
+            chips.appendChild(chip);
+          });
+          row.appendChild(chips);
+
+          if (!isFuture) {
+            const addWrap = document.createElement("div");
+            addWrap.className = "flex items-center gap-1.5";
+            const timeInput = document.createElement("input");
+            timeInput.type = "time";
+            timeInput.value = isToday ? currentHHMM() : (h.time_of_day || "");
+            timeInput.className = "px-1.5 py-1 bg-panel-2 border border-border-c rounded-md text-text text-xs";
+            timeInput.title = "Time for the new log (optional)";
+            const addBtn = document.createElement("button");
+            addBtn.type = "button";
+            addBtn.className = "check";
+            addBtn.innerHTML = "+";
+            addBtn.title = logs.length ? "Add another log" : "Log this habit";
+            addBtn.addEventListener("click", async () => {
+              addBtn.disabled = true;
+              addBtn.innerHTML = '<span class="spinner"></span>';
+              try {
+                await api.logCompletion(h.id, state.selectedDay, timeInput.value || null);
+                await refreshAll();
+              } catch (err) {
+                toast(err.message || "Log failed");
+                addBtn.disabled = false;
+                addBtn.innerHTML = "+";
+              }
+            });
+            addWrap.append(timeInput, addBtn);
+            row.appendChild(addWrap);
           }
 
-          row.append(check, name, right);
           group.appendChild(row);
         });
       body.appendChild(group);
@@ -531,8 +567,10 @@ async function loadCompletionsForMonth() {
     const rows = await api.completions(start, end);
     state.completionsByDay = new Map();
     rows.forEach(r => {
-      if (!state.completionsByDay.has(r.day)) state.completionsByDay.set(r.day, new Set());
-      state.completionsByDay.get(r.day).add(r.habit_id);
+      if (!state.completionsByDay.has(r.day)) state.completionsByDay.set(r.day, new Map());
+      const byHabit = state.completionsByDay.get(r.day);
+      if (!byHabit.has(r.habit_id)) byHabit.set(r.habit_id, []);
+      byHabit.get(r.habit_id).push({ id: r.id, time: r.time });
     });
   } finally {
     setCardBusy(calendarCard, false);

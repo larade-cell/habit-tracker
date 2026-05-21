@@ -17,7 +17,6 @@ from sqlalchemy import (
     ForeignKey,
     Integer,
     String,
-    UniqueConstraint,
     create_engine,
     inspect,
     select,
@@ -68,11 +67,11 @@ class Habit(Base):
 
 class Completion(Base):
     __tablename__ = "completions"
-    __table_args__ = (UniqueConstraint("habit_id", "day", name="uq_habit_day"),)
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     habit_id: Mapped[int] = mapped_column(ForeignKey("habits.id", ondelete="CASCADE"))
     day: Mapped[date] = mapped_column(Date, nullable=False)
+    time: Mapped[Optional[str]] = mapped_column(String(5), nullable=True)
 
     habit: Mapped[Habit] = relationship(back_populates="completions")
 
@@ -83,12 +82,33 @@ Base.metadata.create_all(engine)
 def _migrate() -> None:
     """Apply in-place schema changes for existing SQLite files."""
     inspector = inspect(engine)
-    if "habits" not in inspector.get_table_names():
-        return
-    cols = {c["name"] for c in inspector.get_columns("habits")}
-    if "time_of_day" not in cols:
-        with engine.begin() as conn:
-            conn.execute(text("ALTER TABLE habits ADD COLUMN time_of_day VARCHAR(5)"))
+    tables = inspector.get_table_names()
+    if "habits" in tables:
+        cols = {c["name"] for c in inspector.get_columns("habits")}
+        if "time_of_day" not in cols:
+            with engine.begin() as conn:
+                conn.execute(text("ALTER TABLE habits ADD COLUMN time_of_day VARCHAR(5)"))
+
+    if "completions" in tables:
+        comp_cols = {c["name"] for c in inspector.get_columns("completions")}
+        if "time" not in comp_cols:
+            # Add `time` AND drop the legacy UNIQUE(habit_id, day) constraint
+            # by rebuilding the table (SQLite cannot drop constraints in place).
+            with engine.begin() as conn:
+                conn.execute(text(
+                    "CREATE TABLE completions_new ("
+                    "id INTEGER PRIMARY KEY, "
+                    "habit_id INTEGER NOT NULL REFERENCES habits(id) ON DELETE CASCADE, "
+                    "day DATE NOT NULL, "
+                    "time VARCHAR(5)"
+                    ")"
+                ))
+                conn.execute(text(
+                    "INSERT INTO completions_new (id, habit_id, day, time) "
+                    "SELECT id, habit_id, day, NULL FROM completions"
+                ))
+                conn.execute(text("DROP TABLE completions"))
+                conn.execute(text("ALTER TABLE completions_new RENAME TO completions"))
 
 
 _migrate()
@@ -122,8 +142,15 @@ class HabitOut(BaseModel):
 
 
 class CompletionOut(BaseModel):
+    id: int
     habit_id: int
     day: date
+    time: Optional[str]
+
+
+class CompletionCreate(BaseModel):
+    day: Optional[date] = Field(default=None)
+    time: Optional[str] = Field(default=None)
 
 
 class StatsDay(BaseModel):
@@ -242,32 +269,35 @@ def delete_habit(habit_id: int, db: Session = Depends(get_db)):
     return Response(status_code=204)
 
 
-@app.post("/api/habits/{habit_id}/toggle", response_model=HabitOut)
-def toggle_completion(
+@app.post("/api/habits/{habit_id}/completions", response_model=HabitOut, status_code=201)
+def create_completion(
     habit_id: int,
-    day: Optional[date] = Query(default=None, alias="date"),
+    payload: CompletionCreate,
     db: Session = Depends(get_db),
 ) -> HabitOut:
     habit = db.get(Habit, habit_id)
     if habit is None:
         raise HTTPException(status_code=404, detail="habit not found")
 
-    target = day or date.today()
-    if target > date.today():
-        raise HTTPException(status_code=400, detail="cannot mark a future date")
+    today = date.today()
+    target = payload.day or today
+    if target > today:
+        raise HTTPException(status_code=400, detail="cannot log a future date")
 
-    existing = db.scalar(
-        select(Completion).where(
-            Completion.habit_id == habit_id, Completion.day == target
-        )
-    )
-    if existing is None:
-        db.add(Completion(habit_id=habit_id, day=target))
-    else:
-        db.delete(existing)
+    db.add(Completion(habit_id=habit_id, day=target, time=_normalize_time(payload.time)))
     db.commit()
     db.refresh(habit)
-    return _serialize(habit, date.today())
+    return _serialize(habit, today)
+
+
+@app.delete("/api/completions/{completion_id}", status_code=204, response_class=Response)
+def delete_completion(completion_id: int, db: Session = Depends(get_db)):
+    completion = db.get(Completion, completion_id)
+    if completion is None:
+        raise HTTPException(status_code=404, detail="completion not found")
+    db.delete(completion)
+    db.commit()
+    return Response(status_code=204)
 
 
 @app.get("/api/completions", response_model=list[CompletionOut])
@@ -281,9 +311,12 @@ def completions_range(
     rows = db.scalars(
         select(Completion)
         .where(Completion.day >= start, Completion.day <= end)
-        .order_by(Completion.day)
+        .order_by(Completion.day, Completion.time)
     ).all()
-    return [CompletionOut(habit_id=c.habit_id, day=c.day) for c in rows]
+    return [
+        CompletionOut(id=c.id, habit_id=c.habit_id, day=c.day, time=c.time)
+        for c in rows
+    ]
 
 
 @app.get("/api/stats", response_model=list[StatsDay])
@@ -321,7 +354,7 @@ def stats(
 
 # ---------- CSV import / export ----------
 
-CSV_FIELDS = ["habit_name", "color", "time_of_day", "day"]
+CSV_FIELDS = ["habit_name", "color", "time_of_day", "day", "time"]
 
 
 def _stream_export(db: Session):
@@ -334,12 +367,18 @@ def _stream_export(db: Session):
 
     habits = db.scalars(select(Habit).order_by(Habit.id)).all()
     for habit in habits:
-        rows = sorted(habit.completions, key=lambda c: c.day)
+        rows = sorted(habit.completions, key=lambda c: (c.day, c.time or ""))
         if not rows:
-            writer.writerow([habit.name, habit.color, habit.time_of_day or "", ""])
+            writer.writerow([habit.name, habit.color, habit.time_of_day or "", "", ""])
         else:
             for c in rows:
-                writer.writerow([habit.name, habit.color, habit.time_of_day or "", c.day.isoformat()])
+                writer.writerow([
+                    habit.name,
+                    habit.color,
+                    habit.time_of_day or "",
+                    c.day.isoformat(),
+                    c.time or "",
+                ])
         yield buf.getvalue()
         buf.seek(0)
         buf.truncate(0)
@@ -373,8 +412,8 @@ async def import_csv(
         raise HTTPException(status_code=400, detail="missing required column: habit_name")
 
     existing = {h.name: h for h in db.scalars(select(Habit)).all()}
-    existing_days: dict[int, set[date]] = {
-        h.id: {c.day for c in h.completions} for h in existing.values()
+    existing_logs: dict[int, set[tuple[date, Optional[str]]]] = {
+        h.id: {(c.day, c.time) for c in h.completions} for h in existing.values()
     }
 
     habits_created = 0
@@ -398,7 +437,7 @@ async def import_csv(
             db.add(habit)
             db.flush()
             existing[name] = habit
-            existing_days[habit.id] = set()
+            existing_logs[habit.id] = set()
             habits_created += 1
 
         day_raw = (row.get("day") or "").strip()
@@ -409,10 +448,13 @@ async def import_csv(
         except ValueError:
             rows_skipped += 1
             continue
-        if day_value in existing_days[habit.id]:
+        log_time_raw = (row.get("time") or "").strip()
+        log_time = log_time_raw if TIME_RE.match(log_time_raw) else None
+        key = (day_value, log_time)
+        if key in existing_logs[habit.id]:
             continue
-        db.add(Completion(habit_id=habit.id, day=day_value))
-        existing_days[habit.id].add(day_value)
+        db.add(Completion(habit_id=habit.id, day=day_value, time=log_time))
+        existing_logs[habit.id].add(key)
         completions_added += 1
 
     db.commit()
