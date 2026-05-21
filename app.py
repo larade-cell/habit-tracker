@@ -56,7 +56,6 @@ class Habit(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     name: Mapped[str] = mapped_column(String(80), nullable=False)
     color: Mapped[str] = mapped_column(String(16), nullable=False, default="#4f46e5")
-    time_of_day: Mapped[Optional[str]] = mapped_column(String(5), nullable=True)
     created_on: Mapped[date] = mapped_column(Date, nullable=False, default=date.today)
 
     completions: Mapped[list["Completion"]] = relationship(
@@ -83,11 +82,6 @@ def _migrate() -> None:
     """Apply in-place schema changes for existing SQLite files."""
     inspector = inspect(engine)
     tables = inspector.get_table_names()
-    if "habits" in tables:
-        cols = {c["name"] for c in inspector.get_columns("habits")}
-        if "time_of_day" not in cols:
-            with engine.begin() as conn:
-                conn.execute(text("ALTER TABLE habits ADD COLUMN time_of_day VARCHAR(5)"))
 
     if "completions" in tables:
         comp_cols = {c["name"] for c in inspector.get_columns("completions")}
@@ -127,14 +121,12 @@ def get_db():
 class HabitCreate(BaseModel):
     name: str = Field(min_length=1, max_length=80)
     color: str = Field(default="#4f46e5", pattern=r"^#[0-9a-fA-F]{6}$")
-    time_of_day: Optional[str] = Field(default=None)
 
 
 class HabitOut(BaseModel):
     id: int
     name: str
     color: str
-    time_of_day: Optional[str]
     created_on: date
     done_today: bool
     current_streak: int
@@ -198,7 +190,6 @@ def _serialize(habit: Habit, today: date) -> HabitOut:
         id=habit.id,
         name=habit.name,
         color=habit.color,
-        time_of_day=habit.time_of_day,
         created_on=habit.created_on,
         done_today=today in days_done,
         current_streak=current,
@@ -210,7 +201,7 @@ def _normalize_time(value: Optional[str]) -> Optional[str]:
     if value is None or value == "":
         return None
     if not TIME_RE.match(value):
-        raise HTTPException(status_code=422, detail="time_of_day must be HH:MM (24h)")
+        raise HTTPException(status_code=422, detail="time must be HH:MM (24h)")
     return value
 
 
@@ -240,19 +231,13 @@ def _unhandled_exception_handler(request: Request, exc: Exception) -> JSONRespon
 @app.get("/api/habits", response_model=list[HabitOut])
 def list_habits(db: Session = Depends(get_db)) -> list[HabitOut]:
     today = date.today()
-    habits = db.scalars(
-        select(Habit).order_by(Habit.time_of_day.is_(None), Habit.time_of_day, Habit.id)
-    ).all()
+    habits = db.scalars(select(Habit).order_by(Habit.id)).all()
     return [_serialize(h, today) for h in habits]
 
 
 @app.post("/api/habits", response_model=HabitOut, status_code=201)
 def create_habit(payload: HabitCreate, db: Session = Depends(get_db)) -> HabitOut:
-    habit = Habit(
-        name=payload.name.strip(),
-        color=payload.color,
-        time_of_day=_normalize_time(payload.time_of_day),
-    )
+    habit = Habit(name=payload.name.strip(), color=payload.color)
     db.add(habit)
     db.commit()
     db.refresh(habit)
@@ -354,7 +339,7 @@ def stats(
 
 # ---------- CSV import / export ----------
 
-CSV_FIELDS = ["habit_name", "color", "time_of_day", "day", "time"]
+CSV_FIELDS = ["habit_name", "color", "day", "time"]
 
 
 def _stream_export(db: Session):
@@ -369,16 +354,10 @@ def _stream_export(db: Session):
     for habit in habits:
         rows = sorted(habit.completions, key=lambda c: (c.day, c.time or ""))
         if not rows:
-            writer.writerow([habit.name, habit.color, habit.time_of_day or "", "", ""])
+            writer.writerow([habit.name, habit.color, "", ""])
         else:
             for c in rows:
-                writer.writerow([
-                    habit.name,
-                    habit.color,
-                    habit.time_of_day or "",
-                    c.day.isoformat(),
-                    c.time or "",
-                ])
+                writer.writerow([habit.name, habit.color, c.day.isoformat(), c.time or ""])
         yield buf.getvalue()
         buf.seek(0)
         buf.truncate(0)
@@ -431,9 +410,7 @@ async def import_csv(
             color = (row.get("color") or "").strip()
             if not COLOR_RE.match(color):
                 color = "#4f46e5"
-            time_raw = (row.get("time_of_day") or "").strip()
-            time_of_day = time_raw if TIME_RE.match(time_raw) else None
-            habit = Habit(name=name, color=color, time_of_day=time_of_day)
+            habit = Habit(name=name, color=color)
             db.add(habit)
             db.flush()
             existing[name] = habit

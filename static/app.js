@@ -155,7 +155,7 @@ const state = {
   // null = all habits, or a habit id
   progressHabit: null,
   habitsFilter: "all",
-  habitsSort: "time",
+  habitsSort: "name",
 };
 
 function applyHabitsFilterSort(habits) {
@@ -164,13 +164,6 @@ function applyHabitsFilterSort(habits) {
   else if (state.habitsFilter === "not-done") out = out.filter(h => !h.done_today);
 
   const cmp = {
-    time: (a, b) => {
-      const at = a.time_of_day, bt = b.time_of_day;
-      if (at == null && bt != null) return 1;
-      if (bt == null && at != null) return -1;
-      if (at !== bt) return (at || "").localeCompare(bt || "");
-      return a.id - b.id;
-    },
     name: (a, b) => a.name.localeCompare(b.name),
     "current-streak": (a, b) => b.current_streak - a.current_streak || a.name.localeCompare(b.name),
     "longest-streak": (a, b) => b.longest_streak - a.longest_streak || a.name.localeCompare(b.name),
@@ -225,12 +218,6 @@ function renderHabitsList() {
 
     const chips = document.createElement("div");
     chips.className = "flex gap-1.5 flex-wrap";
-    if (h.time_of_day) {
-      const c = document.createElement("span");
-      c.className = "chip";
-      c.textContent = fmtTime(h.time_of_day);
-      chips.appendChild(c);
-    }
     const streak = document.createElement("span");
     streak.className = "chip";
     streak.textContent = `${h.current_streak}🔥 · best ${h.longest_streak}`;
@@ -353,105 +340,78 @@ function renderDayDetail() {
     return;
   }
 
-  const buckets = new Map();
-  const bucketFor = h => {
-    if (!h.time_of_day) return { key: "zzzz", label: "Anytime" };
-    const hr = Number(h.time_of_day.slice(0, 2));
-    if (hr < 12) return { key: "a-morning", label: "Morning" };
-    if (hr < 17) return { key: "b-afternoon", label: "Afternoon" };
-    if (hr < 21) return { key: "c-evening", label: "Evening" };
-    return { key: "d-night", label: "Night" };
-  };
-  eligible.forEach(h => {
-    const b = bucketFor(h);
-    if (!buckets.has(b.key)) buckets.set(b.key, { label: b.label, items: [] });
-    buckets.get(b.key).items.push(h);
-  });
-
   body.innerHTML = "";
-  [...buckets.keys()]
-    .sort()
-    .forEach(k => {
-      const { label, items } = buckets.get(k);
-      const group = document.createElement("div");
-      group.className = "time-group";
-      const lbl = document.createElement("div");
-      lbl.className = "group-label";
-      lbl.textContent = label;
-      group.appendChild(lbl);
+  eligible
+    .slice()
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .forEach(h => {
+      const row = document.createElement("div");
+      row.className = "detail-row flex-wrap";
+      row.style.borderLeftColor = h.color;
 
-      items
-        .sort((a, b) => (a.time_of_day || "").localeCompare(b.time_of_day || ""))
-        .forEach(h => {
-          const row = document.createElement("div");
-          row.className = "detail-row flex-wrap";
-          row.style.borderLeftColor = h.color;
+      const name = document.createElement("span");
+      name.className = "name";
+      name.textContent = h.name;
+      row.appendChild(name);
 
-          const name = document.createElement("span");
-          name.className = "name";
-          name.textContent = h.name;
-          row.appendChild(name);
-
-          const chips = document.createElement("div");
-          chips.className = "flex gap-1.5 flex-wrap";
-          const logs = (dayLogs.get(h.id) || [])
-            .slice()
-            .sort((a, b) => (a.time || "").localeCompare(b.time || ""));
-          logs.forEach(log => {
-            const chip = document.createElement("button");
-            chip.type = "button";
-            chip.className = "chip cursor-pointer hover:border-danger hover:text-danger";
-            chip.textContent = (log.time ? fmtTime(log.time) : "logged") + " ×";
-            chip.title = "Remove this log";
-            chip.addEventListener("click", async () => {
-              chip.disabled = true;
-              const prev = chip.textContent;
-              chip.textContent = "…";
-              try {
-                await api.removeCompletion(log.id);
-                await refreshAll();
-              } catch (err) {
-                toast(err.message || "Remove failed");
-                chip.disabled = false;
-                chip.textContent = prev;
-              }
-            });
-            chips.appendChild(chip);
-          });
-          row.appendChild(chips);
-
-          if (!isFuture) {
-            const addWrap = document.createElement("div");
-            addWrap.className = "flex items-center gap-1.5";
-            const timeInput = document.createElement("input");
-            timeInput.type = "time";
-            timeInput.value = isToday ? currentHHMM() : (h.time_of_day || "");
-            timeInput.className = "px-1.5 py-1 bg-panel-2 border border-border-c rounded-md text-text text-xs";
-            timeInput.title = "Time for the new log (optional)";
-            const addBtn = document.createElement("button");
-            addBtn.type = "button";
-            addBtn.className = "check";
-            addBtn.innerHTML = "+";
-            addBtn.title = logs.length ? "Add another log" : "Log this habit";
-            addBtn.addEventListener("click", async () => {
-              addBtn.disabled = true;
-              addBtn.innerHTML = '<span class="spinner"></span>';
-              try {
-                await api.logCompletion(h.id, state.selectedDay, timeInput.value || null);
-                await refreshAll();
-              } catch (err) {
-                toast(err.message || "Log failed");
-                addBtn.disabled = false;
-                addBtn.innerHTML = "+";
-              }
-            });
-            addWrap.append(timeInput, addBtn);
-            row.appendChild(addWrap);
+      const chips = document.createElement("div");
+      chips.className = "flex gap-1.5 flex-wrap";
+      const logs = (dayLogs.get(h.id) || [])
+        .slice()
+        .sort((a, b) => (a.time || "").localeCompare(b.time || ""));
+      logs.forEach(log => {
+        const chip = document.createElement("button");
+        chip.type = "button";
+        chip.className = "chip cursor-pointer hover:border-danger hover:text-danger";
+        chip.textContent = (log.time ? fmtTime(log.time) : "logged") + " ×";
+        chip.title = "Remove this log";
+        chip.addEventListener("click", async () => {
+          chip.disabled = true;
+          const prev = chip.textContent;
+          chip.textContent = "…";
+          try {
+            await api.removeCompletion(log.id);
+            await refreshAll();
+          } catch (err) {
+            toast(err.message || "Remove failed");
+            chip.disabled = false;
+            chip.textContent = prev;
           }
-
-          group.appendChild(row);
         });
-      body.appendChild(group);
+        chips.appendChild(chip);
+      });
+      row.appendChild(chips);
+
+      if (!isFuture) {
+        const addWrap = document.createElement("div");
+        addWrap.className = "flex items-center gap-1.5";
+        const timeInput = document.createElement("input");
+        timeInput.type = "time";
+        timeInput.value = isToday ? currentHHMM() : "";
+        timeInput.className = "px-1.5 py-1 bg-panel-2 border border-border-c rounded-md text-text text-xs";
+        timeInput.title = "Time for the new log (optional)";
+        const addBtn = document.createElement("button");
+        addBtn.type = "button";
+        addBtn.className = "check";
+        addBtn.innerHTML = "+";
+        addBtn.title = logs.length ? "Add another log" : "Log this habit";
+        addBtn.addEventListener("click", async () => {
+          addBtn.disabled = true;
+          addBtn.innerHTML = '<span class="spinner"></span>';
+          try {
+            await api.logCompletion(h.id, state.selectedDay, timeInput.value || null);
+            await refreshAll();
+          } catch (err) {
+            toast(err.message || "Log failed");
+            addBtn.disabled = false;
+            addBtn.innerHTML = "+";
+          }
+        });
+        addWrap.append(timeInput, addBtn);
+        row.appendChild(addWrap);
+      }
+
+      body.appendChild(row);
     });
 }
 
@@ -656,7 +616,6 @@ document.getElementById("new-habit-form").addEventListener("submit", async e => 
   e.preventDefault();
   const form = e.currentTarget;
   const nameEl = document.getElementById("habit-name");
-  const timeEl = document.getElementById("habit-time");
   const colorEl = document.getElementById("habit-color");
   const submitBtn = form.querySelector('button[type="submit"]');
   const name = nameEl.value.trim();
@@ -665,13 +624,8 @@ document.getElementById("new-habit-form").addEventListener("submit", async e => 
   submitBtn.disabled = true;
   submitBtn.innerHTML = '<span class="spinner"></span> Adding…';
   try {
-    await api.createHabit({
-      name,
-      color: colorEl.value,
-      time_of_day: timeEl.value || null,
-    });
+    await api.createHabit({ name, color: colorEl.value });
     nameEl.value = "";
-    timeEl.value = "";
     await refreshAll();
   } catch (err) {
     toast(err.message || "Could not create habit");

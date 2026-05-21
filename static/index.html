@@ -117,8 +117,6 @@
       <form id="new-habit-form" class="flex gap-2 mb-4 flex-wrap">
         <input type="text" id="habit-name" placeholder="e.g. Read 20 minutes" required maxlength="80"
           class="flex-1 min-w-0 basis-[180px] px-3 py-2.5 bg-panel-2 border border-border-c rounded-md text-text text-sm" />
-        <input type="time" id="habit-time" title="Optional time of day"
-          class="px-2 py-2 bg-panel-2 border border-border-c rounded-md text-text text-sm" />
         <input type="color" id="habit-color" value="#4f46e5" title="Pick a color"
           class="w-[42px] h-[42px] p-0.5 bg-panel-2 border border-border-c rounded-md cursor-pointer" />
         <button type="submit" class="btn-primary">Add</button>
@@ -132,7 +130,6 @@
         </select>
         <label for="habits-sort" class="ml-2">Sort</label>
         <select id="habits-sort" class="bg-panel-2 border border-border-c text-text px-2 py-1 rounded-md text-[13px] cursor-pointer">
-          <option value="time">Time of day</option>
           <option value="name">Name</option>
           <option value="current-streak">Current streak</option>
           <option value="longest-streak">Longest streak</option>
