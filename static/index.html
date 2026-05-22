@@ -2,8 +2,16 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="color-scheme" content="dark light" />
+  <meta name="theme-color" content="#0b1020" media="(prefers-color-scheme: dark)" />
+  <meta name="theme-color" content="#f5f7fb" media="(prefers-color-scheme: light)" />
   <title>Habit Tracker</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" />
+
   <link rel="stylesheet" href="/static/style.css" />
   <script src="https://cdn.tailwindcss.com"></script>
   <script>
@@ -14,183 +22,155 @@
             bg: "var(--bg)",
             panel: "var(--panel)",
             "panel-2": "var(--panel-2)",
+            "panel-3": "var(--panel-3)",
             text: "var(--text)",
+            "text-strong": "var(--text-strong)",
             muted: "var(--muted)",
             accent: "var(--accent)",
+            "accent-strong": "var(--accent-strong)",
             success: "var(--success)",
+            warning: "var(--warning)",
             danger: "var(--danger)",
             "border-c": "var(--border)",
+            "border-strong": "var(--border-strong)",
           },
-          keyframes: {
-            shimmer: {
-              "0%": { "background-position": "200% 0" },
-              "100%": { "background-position": "-200% 0" },
-            },
-            "toast-in": {
-              from: { opacity: "0", transform: "translateY(6px)" },
-              to: { opacity: "1", transform: "translateY(0)" },
-            },
-          },
-          animation: {
-            shimmer: "shimmer 1.2s linear infinite",
-            "toast-in": "toast-in 0.18s ease-out",
+          fontFamily: {
+            sans: ['"Inter"', "ui-sans-serif", "system-ui", "-apple-system", "sans-serif"],
           },
         },
       },
     };
   </script>
-  <style type="text/tailwindcss">
-    @layer components {
-      .card { @apply bg-panel border border-border-c rounded-[10px] p-5 min-w-0 max-[480px]:p-3.5; }
-      .card-h2 { @apply m-0 mb-3.5 text-[13px] font-semibold text-muted uppercase tracking-[0.05em]; }
-
-      .btn-primary { @apply px-[18px] py-2.5 bg-accent text-white border-0 rounded-md text-sm font-medium cursor-pointer hover:brightness-110 disabled:opacity-40 disabled:cursor-not-allowed; }
-      .btn-icon { @apply bg-transparent text-muted px-2.5 py-1 text-xl leading-none border-0 rounded-md cursor-pointer hover:text-text disabled:opacity-40 disabled:cursor-not-allowed; }
-
-      .empty { @apply text-muted text-center py-4 px-2 m-0; }
-
-      .habit-row { @apply flex items-center gap-3 px-3 py-2.5 bg-panel-2 rounded-lg border-l-4 min-w-0; }
-      .habit-row .dot { @apply w-2.5 h-2.5 rounded-full shrink-0; }
-      .habit-row .name { @apply flex-1 min-w-0 font-medium whitespace-nowrap overflow-hidden text-ellipsis; }
-
-      .chip { @apply text-xs text-muted bg-panel px-2 py-0.5 rounded-full whitespace-nowrap border border-border-c; }
-
-      .weekday-label { @apply text-center text-[11px] uppercase text-muted tracking-[0.05em]; }
-
-      .day-cell { @apply aspect-square bg-panel-2 border border-transparent rounded-md cursor-pointer p-1.5 flex flex-col items-stretch justify-between text-[13px] text-text text-left min-w-0 overflow-hidden max-[480px]:p-1 max-[480px]:text-xs; }
-      .day-cell.blank { @apply bg-transparent cursor-default pointer-events-none; }
-      .day-cell.future { @apply opacity-[0.45]; }
-      .day-cell.today { @apply border-accent; }
-      .day-cell.selected { @apply outline-2 outline -outline-offset-2; outline-color: var(--text); }
-      .day-cell .num { @apply font-medium text-[13px] max-[480px]:text-[11px]; }
-      .day-dots { @apply flex flex-wrap gap-0.5 mt-1; }
-      .day-dots .d { @apply w-1.5 h-1.5 rounded-full shrink-0 max-[480px]:w-[5px] max-[480px]:h-[5px]; }
-      .day-dots .more { @apply text-[9px] text-muted leading-[6px]; }
-
-      .time-group { @apply flex flex-col gap-1.5; }
-      .group-label { @apply text-[11px] uppercase text-muted tracking-[0.05em]; }
-      .detail-row { @apply flex items-center gap-3 px-3 py-2.5 bg-panel-2 rounded-lg border-l-4 min-w-0; }
-      .detail-row .name { @apply flex-1 min-w-0 whitespace-nowrap overflow-hidden text-ellipsis; }
-
-      .check { @apply w-[30px] h-[30px] rounded-full border-2 border-border-c bg-transparent cursor-pointer grid place-items-center p-0 text-white text-base shrink-0 disabled:opacity-40 disabled:cursor-not-allowed; }
-      .check.done { @apply bg-success border-success; }
-
-      .spinner { @apply inline-block animate-spin text-sm leading-none align-[-2px]; }
-      .spinner::before { content: "⏳"; display: inline-block; }
-      .spinner.lg { @apply text-2xl; }
-
-      .card.is-loading { @apply relative; }
-      .card.is-loading::after { content: ""; @apply absolute inset-0 bg-panel opacity-[0.45] rounded-[10px] pointer-events-none; }
-      .card-spinner { @apply absolute top-[18px] right-[18px] z-[1]; }
-
-      .skeleton { @apply rounded-lg animate-shimmer bg-gradient-to-r from-panel-2 via-border-c to-panel-2 bg-[length:200%_100%]; }
-      .skeleton-row { @apply h-11 mb-2 last:mb-0; }
-
-      .toast { @apply bg-panel border border-danger border-l-4 border-l-danger text-text px-3.5 py-2.5 rounded-lg text-[13px] max-w-[320px] shadow-[0_6px_20px_rgba(0,0,0,0.25)] pointer-events-auto animate-toast-in; }
-      .toast.info { @apply border-accent border-l-accent; }
-      .toast.success { @apply border-success border-l-success; }
-      .toast .toast-title { @apply font-semibold; }
-      .toast .toast-desc { @apply text-muted mt-0.5; }
-    }
-  </style>
   <script defer src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
   <script defer src="/static/app.js"></script>
 </head>
-<body class="m-0 p-0 bg-bg text-text font-sans text-[15px] leading-[1.5]" style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;">
-  <header class="flex justify-between items-baseline px-8 py-6 border-b border-border-c flex-wrap gap-2 max-[480px]:px-4">
-    <h1 class="m-0 text-[22px] font-semibold">Habit Tracker</h1>
-    <div class="flex items-center gap-3">
-      <div id="today-label" class="text-muted text-sm"></div>
-      <button type="button" id="theme-toggle" aria-label="Toggle theme"
-        class="bg-panel-2 border border-border-c text-text px-3 py-1.5 rounded-md text-[13px] leading-[1.2] cursor-pointer inline-flex items-center gap-1.5 hover:brightness-110"></button>
+<body class="m-0 p-0 bg-bg text-text font-sans text-[15px] leading-[1.55] min-h-screen">
+  <a href="#main" class="skip-link">Skip to main content</a>
+
+  <header class="app-header">
+    <div class="max-w-[920px] mx-auto flex justify-between items-center px-6 py-4 gap-3 flex-wrap max-[480px]:px-4 max-[480px]:py-3">
+      <div class="flex items-center gap-3 min-w-0">
+        <div aria-hidden="true" class="w-9 h-9 rounded-xl grid place-items-center text-white font-bold text-lg shrink-0" style="background: var(--accent-grad); box-shadow: 0 4px 14px -4px rgba(99,102,241,0.55);">✓</div>
+        <h1 class="brand m-0 text-[22px] sm:text-[24px] font-bold tracking-tight">Habit Tracker</h1>
+      </div>
+      <div class="flex items-center gap-2 sm:gap-3">
+        <div id="today-label" class="text-muted text-[13px] hidden sm:block"></div>
+        <button type="button" id="theme-toggle" aria-label="Toggle theme"
+          class="btn-soft px-3 py-2 text-[13px] inline-flex items-center gap-1.5 cursor-pointer"></button>
+      </div>
     </div>
   </header>
 
-  <main class="max-w-[880px] mx-auto px-4 pt-6 pb-16 flex flex-col gap-5 max-[480px]:px-3 max-[480px]:pt-4 max-[480px]:pb-12">
-    <section class="card">
-      <div class="flex justify-between items-center mb-3.5 gap-2">
-        <h2 class="card-h2 mb-0">Your habits</h2>
-        <div class="flex items-center gap-1">
+  <main id="main" class="max-w-[920px] mx-auto px-4 pt-6 pb-16 flex flex-col gap-5 max-[480px]:px-3 max-[480px]:pt-4 max-[480px]:pb-12">
+
+    <!-- Habits card -->
+    <section class="card p-5 max-[480px]:p-4" aria-labelledby="habits-h2">
+      <div class="flex justify-between items-center mb-4 gap-2 flex-wrap">
+        <h2 id="habits-h2" class="card-h2 m-0">Your habits</h2>
+        <div class="flex items-center gap-1.5">
           <button type="button" id="export-csv-btn" title="Download all habits and completions as CSV"
-            class="bg-panel-2 border border-border-c text-text px-2.5 py-1.5 rounded-md text-[13px] leading-[1.2] cursor-pointer hover:brightness-110">Export CSV</button>
+            class="btn-soft px-3 py-1.5 text-[13px]">Export</button>
           <button type="button" id="import-csv-btn" title="Import habits and completions from a CSV file"
-            class="bg-panel-2 border border-border-c text-text px-2.5 py-1.5 rounded-md text-[13px] leading-[1.2] cursor-pointer hover:brightness-110 disabled:opacity-40 disabled:cursor-not-allowed">Import CSV</button>
+            class="btn-soft px-3 py-1.5 text-[13px]">Import</button>
           <input type="file" id="import-csv-input" accept=".csv,text/csv" class="hidden" />
         </div>
       </div>
+
       <form id="new-habit-form" class="flex gap-2 mb-4 flex-wrap">
+        <label for="habit-name" class="sr-only">Habit name</label>
         <input type="text" id="habit-name" placeholder="e.g. Read 20 minutes" required maxlength="80"
-          class="flex-1 min-w-0 basis-[180px] px-3 py-2.5 bg-panel-2 border border-border-c rounded-md text-text text-sm" />
-        <input type="color" id="habit-color" value="#4f46e5" title="Pick a color"
-          class="w-[42px] h-[42px] p-0.5 bg-panel-2 border border-border-c rounded-md cursor-pointer" />
-        <button type="submit" class="btn-primary">Add</button>
+          class="field flex-1 min-w-0 basis-[200px]" />
+        <label for="habit-color" class="sr-only">Habit color</label>
+        <input type="color" id="habit-color" value="#6366f1" title="Pick a color" class="field field-color" />
+        <button type="submit" class="btn-primary px-5 py-2.5 text-sm">Add habit</button>
       </form>
+
       <div class="flex items-center gap-2 mb-3 flex-wrap text-[13px] text-muted">
-        <label for="habits-filter">Filter</label>
-        <select id="habits-filter" class="bg-panel-2 border border-border-c text-text px-2 py-1 rounded-md text-[13px] cursor-pointer">
+        <label for="habits-filter" class="font-medium">Filter</label>
+        <select id="habits-filter" class="field py-1.5 px-2 text-[13px] cursor-pointer">
           <option value="all">All</option>
           <option value="done">Done today</option>
           <option value="not-done">Not done today</option>
         </select>
-        <label for="habits-sort" class="ml-2">Sort</label>
-        <select id="habits-sort" class="bg-panel-2 border border-border-c text-text px-2 py-1 rounded-md text-[13px] cursor-pointer">
+        <label for="habits-sort" class="font-medium ml-2">Sort</label>
+        <select id="habits-sort" class="field py-1.5 px-2 text-[13px] cursor-pointer">
           <option value="name">Name</option>
           <option value="current-streak">Current streak</option>
           <option value="longest-streak">Longest streak</option>
         </select>
       </div>
+
       <ul id="habits-list" class="list-none m-0 p-0 flex flex-col gap-2"></ul>
-      <div id="empty-habits" class="hidden flex flex-col items-center justify-center text-center py-10 gap-3 text-muted">
-        <div aria-hidden="true" class="w-16 h-16 rounded-full border-2 border-dashed border-border-c flex items-center justify-center text-3xl leading-none">+</div>
-        <p class="m-0">No habits yet. Add one to get started.</p>
+
+      <div id="empty-habits" class="hidden empty-rich">
+        <div aria-hidden="true" class="icon">+</div>
+        <p class="m-0 font-medium text-text">No habits yet</p>
+        <p class="m-0 text-sm">Add your first habit above to start tracking your progress.</p>
       </div>
+
       <p id="empty-filter" class="empty hidden">No habits match the current filter.</p>
     </section>
 
-    <section class="card">
-      <div class="flex justify-between items-center mb-3.5 gap-2">
-        <h2 class="card-h2 mb-0">Calendar</h2>
+    <!-- Calendar card -->
+    <section class="card p-5 max-[480px]:p-4" aria-labelledby="calendar-h2">
+      <div class="flex justify-between items-center mb-4 gap-2 flex-wrap">
+        <h2 id="calendar-h2" class="card-h2 m-0">Calendar</h2>
         <div class="flex items-center gap-1">
-          <button type="button" id="prev-month" aria-label="Previous month" class="btn-icon">&lsaquo;</button>
-          <span id="month-label" class="min-w-[130px] text-center font-medium max-[480px]:min-w-[100px] max-[480px]:text-[13px]"></span>
-          <button type="button" id="next-month" aria-label="Next month" class="btn-icon">&rsaquo;</button>
+          <button type="button" id="prev-month" aria-label="Previous month" class="btn-icon">
+            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+          </button>
+          <button type="button" id="today-btn" class="btn-soft px-2.5 py-1 text-[12px] mx-0.5" title="Jump to today">Today</button>
+          <span id="month-label" class="min-w-[130px] text-center font-semibold text-[14px] max-[480px]:min-w-[100px] max-[480px]:text-[13px]"></span>
+          <button type="button" id="next-month" aria-label="Next month" class="btn-icon">
+            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+          </button>
         </div>
       </div>
       <div id="weekday-row" class="grid grid-cols-7 gap-1.5 mb-1.5 max-[480px]:gap-[3px]"></div>
-      <div id="calendar-grid" class="grid grid-cols-7 gap-1.5 max-[480px]:gap-[3px]"></div>
+      <div id="calendar-grid" class="grid grid-cols-7 gap-1.5 max-[480px]:gap-[3px]" role="grid" aria-label="Calendar"></div>
     </section>
 
-    <section class="card" id="day-detail-card">
+    <!-- Day detail card -->
+    <section class="card p-5 max-[480px]:p-4" id="day-detail-card" aria-labelledby="day-detail-title">
       <h2 id="day-detail-title" class="card-h2">Select a day</h2>
-      <div id="day-detail-body" class="flex flex-col gap-3.5">
+      <div id="day-detail-body" class="flex flex-col gap-2.5">
         <p class="empty">Click a day in the calendar to log habits for that date.</p>
       </div>
     </section>
 
-    <section class="card">
-      <div class="flex justify-between items-center gap-2 mb-3.5 flex-wrap">
-        <h2 class="card-h2 mb-0">Progress &mdash; last 30 days</h2>
+    <!-- Progress card -->
+    <section class="card p-5 max-[480px]:p-4" aria-labelledby="progress-h2">
+      <div class="flex justify-between items-center gap-2 mb-4 flex-wrap">
+        <h2 id="progress-h2" class="card-h2 m-0">Progress <span class="text-muted normal-case font-normal tracking-normal">— last 30 days</span></h2>
+        <label for="progress-habit-select" class="sr-only">Habit to show progress for</label>
         <select id="progress-habit-select" aria-label="Habit to show progress for"
-          class="bg-panel-2 border border-border-c text-text px-2.5 py-1.5 rounded-md text-[13px] cursor-pointer max-w-[60%]"></select>
+          class="field py-1.5 px-2.5 text-[13px] cursor-pointer max-w-[60%]"></select>
       </div>
       <div class="relative h-[240px]">
-        <canvas id="progress-chart"></canvas>
+        <canvas id="progress-chart" aria-label="Daily completion rate chart" role="img"></canvas>
       </div>
     </section>
+
+    <!-- Keyboard hint -->
+    <div class="text-center text-muted text-[12px] mt-2" aria-hidden="true">
+      Tip: press <kbd class="px-1.5 py-0.5 rounded bg-panel-2 border border-border-c font-mono text-[11px]">n</kbd> to add a habit · <kbd class="px-1.5 py-0.5 rounded bg-panel-2 border border-border-c font-mono text-[11px]">d</kbd> to toggle theme · <kbd class="px-1.5 py-0.5 rounded bg-panel-2 border border-border-c font-mono text-[11px]">t</kbd> for today
+    </div>
   </main>
 
-  <div id="toast-stack" class="fixed right-4 bottom-4 flex flex-col gap-2 z-[1000] pointer-events-none" aria-live="polite" aria-atomic="true"></div>
+  <!-- Toasts -->
+  <div id="toast-stack" class="fixed right-4 bottom-4 flex flex-col gap-2 z-[1000] pointer-events-none" aria-live="polite" aria-atomic="false"></div>
 
-  <div id="confirm-dialog" role="dialog" aria-modal="true" aria-labelledby="confirm-title"
-    class="hidden fixed inset-0 z-[1100] flex items-center justify-center bg-black/50 px-4">
-    <div class="bg-panel border border-border-c rounded-[10px] p-5 max-w-[420px] w-full shadow-[0_10px_30px_rgba(0,0,0,0.35)]">
-      <h3 id="confirm-title" class="m-0 mb-2 text-base font-semibold"></h3>
-      <p id="confirm-message" class="m-0 mb-4 text-sm text-muted"></p>
+  <!-- Screen reader live region for action announcements -->
+  <div id="sr-live" class="sr-only" aria-live="polite" aria-atomic="true"></div>
+
+  <!-- Confirm dialog -->
+  <div id="confirm-dialog" role="dialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-message" class="dialog-backdrop hidden">
+    <div class="dialog-panel">
+      <h3 id="confirm-title" class="m-0 mb-2 text-lg font-semibold tracking-tight"></h3>
+      <p id="confirm-message" class="m-0 mb-5 text-[14px] text-muted leading-relaxed"></p>
       <div class="flex justify-end gap-2">
-        <button id="confirm-cancel" type="button"
-          class="px-3 py-2 bg-panel-2 border border-border-c text-text rounded-md text-sm cursor-pointer hover:brightness-110">Cancel</button>
-        <button id="confirm-ok" type="button"
-          class="px-3 py-2 bg-danger text-white border-0 rounded-md text-sm font-medium cursor-pointer hover:brightness-110">Delete</button>
+        <button id="confirm-cancel" type="button" class="btn-soft px-4 py-2 text-sm">Cancel</button>
+        <button id="confirm-ok" type="button" class="btn-danger">Delete</button>
       </div>
     </div>
   </div>

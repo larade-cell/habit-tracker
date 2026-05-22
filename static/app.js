@@ -115,6 +115,15 @@ function toast(arg, kindArg) {
   }, 3500);
 }
 
+let _srTimer;
+function announce(message) {
+  const live = document.getElementById("sr-live");
+  if (!live) return;
+  clearTimeout(_srTimer);
+  live.textContent = "";
+  _srTimer = setTimeout(() => { live.textContent = message; }, 30);
+}
+
 function setCardBusy(cardEl, busy) {
   if (!cardEl) return;
   cardEl.classList.toggle("is-loading", busy);
@@ -186,7 +195,11 @@ function applyTheme(theme) {
   document.documentElement.setAttribute("data-theme", theme);
   const btn = document.getElementById("theme-toggle");
   if (btn) {
-    btn.textContent = theme === "light" ? "🌙 Dark mode" : "☀️ Light mode";
+    const icon = theme === "light"
+      ? '<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>'
+      : '<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>';
+    const label = theme === "light" ? "Dark" : "Light";
+    btn.innerHTML = `${icon}<span>${label}</span>`;
     btn.title = theme === "light" ? "Switch to dark mode" : "Switch to light mode";
   }
 }
@@ -264,30 +277,72 @@ function renderHabitsList() {
     return;
   }
 
-  visible.forEach(h => {
+  const todayIso = iso(today());
+  visible.forEach((h, idx) => {
     const li = document.createElement("li");
-    li.className = "habit-row";
+    li.className = "habit-row" + (h.done_today ? " done-today" : "");
     li.style.borderLeftColor = h.color;
+    li.style.animationDelay = `${Math.min(idx * 40, 280)}ms`;
 
     const dot = document.createElement("span");
     dot.className = "dot";
     dot.style.background = h.color;
+    dot.setAttribute("aria-hidden", "true");
 
     const name = document.createElement("span");
     name.className = "name";
     name.textContent = h.name;
 
     const chips = document.createElement("div");
-    chips.className = "flex gap-1.5 flex-wrap";
+    chips.className = "flex gap-1.5 flex-wrap items-center";
     const streak = document.createElement("span");
-    streak.className = "chip";
-    streak.textContent = `${h.current_streak}🔥 · best ${h.longest_streak}`;
+    streak.className = "chip streak-chip" + (h.current_streak >= 7 ? " hot" : "");
+    streak.title = `Current streak: ${h.current_streak} · Longest: ${h.longest_streak}`;
+    streak.innerHTML = `<span aria-hidden="true">${h.current_streak >= 7 ? "🔥" : "✨"}</span><span class="streak-num">${h.current_streak}</span><span class="text-muted">· best ${h.longest_streak}</span>`;
     chips.appendChild(streak);
 
+    // Quick log toggle (today only) — log if not done; remove last log if done.
+    const dayLogs = state.completionsByDay.get(todayIso) || new Map();
+    const quick = document.createElement("button");
+    quick.type = "button";
+    quick.className = "quick-log" + (h.done_today ? " done" : "");
+    quick.setAttribute("aria-pressed", h.done_today ? "true" : "false");
+    quick.setAttribute("aria-label", h.done_today
+      ? `Unmark "${h.name}" as done today`
+      : `Mark "${h.name}" as done today`);
+    quick.title = h.done_today ? "Unmark for today" : "Mark done for today";
+    quick.innerHTML = h.done_today
+      ? '<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>'
+      : "+";
+    quick.addEventListener("click", async () => {
+      quick.disabled = true;
+      const prev = quick.innerHTML;
+      quick.innerHTML = '<span class="spinner"></span>';
+      try {
+        if (h.done_today) {
+          const logs = (state.completionsByDay.get(todayIso) || new Map()).get(h.id) || [];
+          const last = logs[logs.length - 1];
+          if (last) await api.removeCompletion(last.id);
+          await refreshAll();
+          announce(`Unmarked ${h.name} for today`);
+        } else {
+          await api.logCompletion(h.id, todayIso, null);
+          await refreshAll();
+          announce(`Marked ${h.name} as done today`);
+        }
+      } catch (err) {
+        toast({ kind: "error", title: "Could not update habit", description: err.message });
+        quick.disabled = false;
+        quick.innerHTML = prev;
+      }
+    });
+
     const del = document.createElement("button");
+    del.type = "button";
     del.className = "btn-icon";
-    del.innerHTML = "&times;";
+    del.setAttribute("aria-label", `Delete ${h.name}`);
     del.title = "Delete habit";
+    del.innerHTML = '<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/></svg>';
     del.addEventListener("click", async () => {
       const ok = await confirmDialog({
         title: `Delete "${h.name}"?`,
@@ -295,20 +350,22 @@ function renderHabitsList() {
         confirmLabel: "Delete",
       });
       if (!ok) return;
+      const origHtml = del.innerHTML;
       del.disabled = true;
       del.innerHTML = '<span class="spinner"></span>';
       try {
         await api.removeHabit(h.id);
         await refreshAll();
         toast({ kind: "success", title: `Deleted "${h.name}"` });
+        announce(`Deleted ${h.name}`);
       } catch (err) {
         toast({ kind: "error", title: "Could not delete habit", description: err.message });
         del.disabled = false;
-        del.innerHTML = "&times;";
+        del.innerHTML = origHtml;
       }
     });
 
-    li.append(dot, name, chips, del);
+    li.append(dot, name, chips, quick, del);
     list.appendChild(li);
   });
 }
@@ -337,6 +394,7 @@ function renderCalendar() {
     const cell = document.createElement("button");
     cell.type = "button";
     cell.className = "day-cell";
+    cell.style.animationDelay = `${Math.min(dayNum * 8, 200)}ms`;
     if (dIso === todayIso) cell.classList.add("today");
     if (dIso === state.selectedDay) cell.classList.add("selected");
     if (dIso > todayIso) cell.classList.add("future");
@@ -366,6 +424,13 @@ function renderCalendar() {
       dots.appendChild(more);
     }
     cell.appendChild(dots);
+
+    const labelParts = [fmtLongDate(d)];
+    if (dIso === todayIso) labelParts.push("(today)");
+    if (colors.length > 0) labelParts.push(`${colors.length} habit${colors.length === 1 ? "" : "s"} logged`);
+    else if (dIso <= todayIso) labelParts.push("nothing logged");
+    cell.setAttribute("aria-label", labelParts.join(", "));
+    if (dIso === state.selectedDay) cell.setAttribute("aria-current", "date");
 
     cell.addEventListener("click", () => {
       state.selectedDay = dIso;
@@ -437,9 +502,10 @@ function renderDayDetail() {
       logs.forEach(log => {
         const chip = document.createElement("button");
         chip.type = "button";
-        chip.className = "chip cursor-pointer hover:border-danger hover:text-danger";
+        chip.className = "chip chip-removable";
         chip.textContent = (log.time ? fmtTime(log.time) : "logged") + " ×";
         chip.title = "Remove this log";
+        chip.setAttribute("aria-label", `Remove log ${log.time ? "at " + fmtTime(log.time) : ""}`);
         chip.addEventListener("click", async () => {
           chip.disabled = true;
           const prev = chip.textContent;
@@ -463,19 +529,24 @@ function renderDayDetail() {
         const timeInput = document.createElement("input");
         timeInput.type = "time";
         timeInput.value = currentHHMM();
-        timeInput.className = "px-1.5 py-1 bg-panel-2 border border-border-c rounded-md text-text text-xs";
+        timeInput.className = "field py-1 px-2 text-xs";
         timeInput.title = "Time for the new log (optional)";
+        timeInput.setAttribute("aria-label", `Time for new log of ${h.name}`);
         const addBtn = document.createElement("button");
         addBtn.type = "button";
         addBtn.className = "check";
         addBtn.innerHTML = "+";
         addBtn.title = logs.length ? "Add another log" : "Log this habit";
+        addBtn.setAttribute("aria-label", logs.length
+          ? `Add another log for ${h.name}`
+          : `Log ${h.name}`);
         addBtn.addEventListener("click", async () => {
           addBtn.disabled = true;
           addBtn.innerHTML = '<span class="spinner"></span>';
           try {
             await api.logCompletion(h.id, state.selectedDay, timeInput.value || null);
             await refreshAll();
+            announce(`Logged ${h.name}`);
           } catch (err) {
             toast({ kind: "error", title: "Could not log habit", description: err.message });
             addBtn.disabled = false;
@@ -687,6 +758,26 @@ async function navMonth(delta, btn) {
 document.getElementById("prev-month").addEventListener("click", e => navMonth(-1, e.currentTarget));
 document.getElementById("next-month").addEventListener("click", e => navMonth(1, e.currentTarget));
 
+async function jumpToToday() {
+  const t = today();
+  const cursorMatch =
+    state.monthCursor.getFullYear() === t.getFullYear() &&
+    state.monthCursor.getMonth() === t.getMonth();
+  state.selectedDay = iso(t);
+  if (!cursorMatch) {
+    state.monthCursor = new Date(t.getFullYear(), t.getMonth(), 1);
+    try {
+      await loadCompletionsForMonth();
+    } catch (err) {
+      toast({ kind: "error", title: "Could not load month", description: err.message });
+    }
+  }
+  renderCalendar();
+  renderDayDetail();
+}
+
+document.getElementById("today-btn").addEventListener("click", jumpToToday);
+
 document.getElementById("new-habit-form").addEventListener("submit", async e => {
   e.preventDefault();
   const form = e.currentTarget;
@@ -703,6 +794,7 @@ document.getElementById("new-habit-form").addEventListener("submit", async e => 
     nameEl.value = "";
     await refreshAll();
     toast({ kind: "success", title: `Added "${name}"` });
+    announce(`Added habit ${name}`);
   } catch (err) {
     toast({ kind: "error", title: "Could not add habit", description: err.message });
   } finally {
@@ -774,6 +866,9 @@ document.addEventListener("keydown", e => {
     e.preventDefault();
   } else if (e.key === "d") {
     toggleTheme();
+    e.preventDefault();
+  } else if (e.key === "t") {
+    jumpToToday();
     e.preventDefault();
   }
 });
