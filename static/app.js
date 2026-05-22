@@ -719,19 +719,24 @@ async function refreshAll() {
 
 // ---------- Wiring ----------
 
-document.getElementById("today-label").textContent = fmtLongDate(today());
+// Null-safe helpers so a missing element never blocks later listeners.
+const $ = id => document.getElementById(id);
+const on = (id, evt, fn) => { const el = $(id); if (el) el.addEventListener(evt, fn); };
+
+const todayLabelEl = $("today-label");
+if (todayLabelEl) todayLabelEl.textContent = fmtLongDate(today());
 applyTheme(preferredTheme());
-document.getElementById("theme-toggle").addEventListener("click", toggleTheme);
-document.getElementById("progress-habit-select").addEventListener("change", e => {
+on("theme-toggle", "click", toggleTheme);
+on("progress-habit-select", "change", e => {
   const v = e.target.value;
   state.progressHabit = v === "" ? null : Number(v);
   renderChart();
 });
-document.getElementById("habits-filter").addEventListener("change", e => {
+on("habits-filter", "change", e => {
   state.habitsFilter = e.target.value;
   renderHabitsList();
 });
-document.getElementById("habits-sort").addEventListener("change", e => {
+on("habits-sort", "change", e => {
   state.habitsSort = e.target.value;
   renderHabitsList();
 });
@@ -755,8 +760,8 @@ async function navMonth(delta, btn) {
   }
 }
 
-document.getElementById("prev-month").addEventListener("click", e => navMonth(-1, e.currentTarget));
-document.getElementById("next-month").addEventListener("click", e => navMonth(1, e.currentTarget));
+on("prev-month", "click", e => navMonth(-1, e.currentTarget));
+on("next-month", "click", e => navMonth(1, e.currentTarget));
 
 async function jumpToToday() {
   const t = today();
@@ -776,9 +781,9 @@ async function jumpToToday() {
   renderDayDetail();
 }
 
-document.getElementById("today-btn").addEventListener("click", jumpToToday);
+on("today-btn", "click", jumpToToday);
 
-document.getElementById("new-habit-form").addEventListener("submit", async e => {
+on("new-habit-form", "submit", async e => {
   e.preventDefault();
   const form = e.currentTarget;
   const nameEl = document.getElementById("habit-name");
@@ -803,7 +808,7 @@ document.getElementById("new-habit-form").addEventListener("submit", async e => 
   }
 });
 
-document.getElementById("export-csv-btn").addEventListener("click", () => {
+on("export-csv-btn", "click", () => {
   const a = document.createElement("a");
   a.href = "/api/export.csv";
   a.download = "";
@@ -812,11 +817,12 @@ document.getElementById("export-csv-btn").addEventListener("click", () => {
   a.remove();
 });
 
-document.getElementById("import-csv-btn").addEventListener("click", () => {
-  document.getElementById("import-csv-input").click();
+on("import-csv-btn", "click", () => {
+  const input = $("import-csv-input");
+  if (input) input.click();
 });
 
-document.getElementById("import-csv-input").addEventListener("change", async e => {
+on("import-csv-input", "change", async e => {
   const input = e.currentTarget;
   const file = input.files && input.files[0];
   if (!file) return;
