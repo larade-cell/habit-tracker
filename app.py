@@ -40,7 +40,7 @@ load_dotenv(override=True)
 logger = logging.getLogger("habit_tracker")
 
 BASE_DIR = Path(__file__).parent
-DB_PATH = BASE_DIR / "habits.db"
+DB_PATH = Path(os.environ.get("HABIT_DB_PATH") or (BASE_DIR / "habits.db"))
 
 engine = create_engine(
     f"sqlite:///{DB_PATH}",

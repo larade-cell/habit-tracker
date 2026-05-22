@@ -1,0 +1,19 @@
+{
+  "name": "habit-tracker-tests",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Playwright test suite for the Habit Tracker app",
+  "scripts": {
+    "test": "playwright test",
+    "test:flows": "playwright test tests/flows.spec.js",
+    "test:visual": "playwright test tests/visual.spec.js",
+    "test:a11y": "playwright test tests/a11y.spec.js",
+    "test:perf": "playwright test tests/perf.spec.js --project=chromium",
+    "test:headed": "playwright test --headed",
+    "report": "playwright show-report"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.10.0",
+    "@playwright/test": "^1.49.0"
+  }
+}

@@ -28,7 +28,7 @@
   --success: #34d399;
   --success-soft: rgba(52, 211, 153, 0.16);
   --warning: #fbbf24;
-  --danger: #f87171;
+  --danger: #b91c1c;
   --danger-soft: rgba(248, 113, 113, 0.16);
 
   /* Lines */
@@ -64,7 +64,7 @@
 
   --text: #0f172a;
   --text-strong: #020617;
-  --muted: #64748b;
+  --muted: #475569;
 
   --accent: #6366f1;
   --accent-2: #a855f7;
@@ -75,7 +75,7 @@
   --success: #16a34a;
   --success-soft: rgba(22, 163, 74, 0.12);
   --warning: #d97706;
-  --danger: #dc2626;
+  --danger: #b91c1c;
   --danger-soft: rgba(220, 38, 38, 0.10);
 
   --border: #e2e8f0;
@@ -728,6 +728,19 @@ body,
     animation-iteration-count: 1 !important;
     transition-duration: 0.001ms !important;
     scroll-behavior: auto !important;
+  }
+  /* Opacity-fading entrances must end at full opacity, even when their
+     duration is collapsed — otherwise a11y color sampling can read the
+     translucent intermediate state. */
+  .card,
+  .habit-row,
+  .detail-row,
+  .day-cell,
+  .dialog-backdrop,
+  .dialog-panel,
+  .toast {
+    animation: none !important;
+    opacity: 1 !important;
   }
   html { scroll-behavior: auto; }
 }
