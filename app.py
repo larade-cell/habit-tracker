@@ -15,8 +15,6 @@ from fastapi import Depends, FastAPI, File, HTTPException, Query, Request, Respo
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
-
-load_dotenv()
 from sqlalchemy import (
     Date,
     ForeignKey,
@@ -36,6 +34,8 @@ from sqlalchemy.orm import (
     relationship,
     sessionmaker,
 )
+
+load_dotenv(override=True)
 
 logger = logging.getLogger("habit_tracker")
 
@@ -108,6 +108,26 @@ def _migrate() -> None:
                 ))
                 conn.execute(text("DROP TABLE completions"))
                 conn.execute(text("ALTER TABLE completions_new RENAME TO completions"))
+
+    if "habits" in tables:
+        habit_cols = {c["name"] for c in inspector.get_columns("habits")}
+        if "time_of_day" in habit_cols:
+            # Drop legacy column by rebuilding.
+            with engine.begin() as conn:
+                conn.execute(text(
+                    "CREATE TABLE habits_new ("
+                    "id INTEGER PRIMARY KEY, "
+                    "name VARCHAR(80) NOT NULL, "
+                    "color VARCHAR(16) NOT NULL DEFAULT '#4f46e5', "
+                    "created_on DATE NOT NULL"
+                    ")"
+                ))
+                conn.execute(text(
+                    "INSERT INTO habits_new (id, name, color, created_on) "
+                    "SELECT id, name, color, created_on FROM habits"
+                ))
+                conn.execute(text("DROP TABLE habits"))
+                conn.execute(text("ALTER TABLE habits_new RENAME TO habits"))
 
 
 _migrate()
@@ -282,7 +302,7 @@ def _suggest_habit_via_openai(existing: list[Habit]) -> HabitSuggestion:
     try:
         client = OpenAI(api_key=api_key)
         completion = client.chat.completions.create(
-            model="gpt-4o-mini",
+            model="gpt-5-nano",
             response_format={"type": "json_object"},
             messages=[
                 {"role": "system", "content": SUGGEST_SYSTEM_PROMPT},
@@ -291,8 +311,10 @@ def _suggest_habit_via_openai(existing: list[Habit]) -> HabitSuggestion:
         )
     except RateLimitError as exc:
         logger.warning("openai rate limit / quota: %s", exc)
-        msg = "OpenAI quota exceeded — check billing on platform.openai.com"
-        raise HTTPException(status_code=429, detail=msg) from exc
+        raise HTTPException(
+            status_code=429,
+            detail="OpenAI quota exceeded — check billing on platform.openai.com",
+        ) from exc
     except AuthenticationError as exc:
         logger.warning("openai auth failed: %s", exc)
         raise HTTPException(status_code=502, detail="OpenAI rejected the API key") from exc
