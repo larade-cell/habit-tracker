@@ -37,6 +37,7 @@ const api = {
     fd.append("file", file);
     return request("/api/import", { method: "POST", body: fd });
   },
+  suggestHabit: () => request("/api/habits/suggest", { method: "POST" }),
 };
 
 // ---------- Toast + loading helpers ----------
@@ -805,6 +806,26 @@ on("new-habit-form", "submit", async e => {
   } finally {
     submitBtn.disabled = false;
     submitBtn.textContent = prevLabel;
+  }
+});
+
+on("suggest-habit-btn", "click", async e => {
+  const btn = e.currentTarget;
+  const prevHTML = btn.innerHTML;
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span> Thinking…';
+  try {
+    const s = await api.suggestHabit();
+    $("habit-name").value = s.name;
+    $("habit-color").value = s.color;
+    toast({ kind: "info", title: `Suggested: ${s.name}`, description: s.reason });
+    announce(`Suggested habit: ${s.name}`);
+    $("habit-name").focus();
+  } catch (err) {
+    toast({ kind: "error", title: "Could not get a suggestion", description: err.message });
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = prevHTML;
   }
 });
 
